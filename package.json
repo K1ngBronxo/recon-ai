@@ -10,7 +10,7 @@
     "preview": "vite preview"
   },
   "dependencies": {
-    "dompurify": "^3.0.0",
+    "dompurify": "^3.4.13",
     "fflate": "^0.8.2",
     "firebase": "^12.17.0",
     "lucide-react": "*",

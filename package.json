@@ -12,7 +12,7 @@
   "dependencies": {
     "dompurify": "^3.0.0",
     "fflate": "^0.8.2",
-    "firebase": "^12.17.0",
+    "firebase": "^12.17.1",
     "lucide-react": "*",
     "marked": "*",
     "mermaid": "*",

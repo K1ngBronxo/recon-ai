@@ -110,11 +110,11 @@ export function buildMermaid(a: ProjectAnalysis): string {
     }
   }
   lines.push("");
-  lines.push("classDef ui fill:#1C1A10,stroke:#D4AF37,color:#E8C15A;");
-  lines.push("classDef server fill:#101820,stroke:#3B82F6,color:#93C5FD;");
-  lines.push("classDef data fill:#0F1A12,stroke:#34D399,color:#6EE7B7;");
-  lines.push("classDef entry fill:#2A2208,stroke:#F3D67A,color:#FBE9B7,font-weight:bold;");
-  lines.push("classDef default fill:#1A1A26,stroke:#3A3A4C,color:#D4D4DE;");
+  lines.push("classDef ui stroke:#2347c5;");
+  lines.push("classDef server stroke:#6e727d;");
+  lines.push("classDef data stroke:#6e727d;");
+  lines.push("classDef entry stroke:#b4540c,stroke-width:2px,font-weight:bold;");
+  lines.push("classDef default stroke:#8d919b;");
   if (entryIds.length) {
     lines.push(`  class ${entryIds.join(",")} entry;`);
   }

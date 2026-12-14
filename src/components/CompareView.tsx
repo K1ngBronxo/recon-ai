@@ -1,11 +1,4 @@
 // Compare mode: diff two analyses.
-//
-// Answers "what changed between these two versions?" across the four things
-// that actually move between releases: the file inventory, the language mix,
-// dependencies, and security findings.
-//
-// The diff is computed here from two `ProjectAnalysis` objects already in
-// history, so it costs nothing and works offline — no server endpoint involved.
 
 import { useMemo, useState } from "react";
 import {
@@ -17,7 +10,7 @@ import {
   Package,
   Plus,
   ShieldAlert,
-  Sparkles,
+  Info,
 } from "lucide-react";
 import type { ProjectAnalysis } from "../lib/types";
 import { fmtBytes, fmtCount } from "../lib/store";
@@ -46,11 +39,8 @@ export function CompareView({
   current,
   onPickBase,
 }: {
-  /** Every analysis in history, newest first. */
   analyses: ProjectAnalysis[];
-  /** The analysis currently open, which is the "after" side. */
   current: ProjectAnalysis;
-  /** Switch the workspace to this analysis, so it becomes the "after" side. */
   onPickBase?: (a: ProjectAnalysis) => void;
 }) {
   const candidates = analyses.filter((x) => x.id !== current.id);
@@ -67,9 +57,6 @@ export function CompareView({
 
     const deps = diffSets(base.deps.map(depKey), current.deps.map(depKey));
 
-    // Findings have no stable id, so compare on a composite of what makes a
-    // finding a finding. Message text is included because a moved line is a
-    // different thing to look at.
     const findingKey = (f: { category: string; message: string; file?: string }) =>
       `${f.category}::${f.message}::${f.file ?? ""}`;
     const security = diffSets(base.security.map(findingKey), current.security.map(findingKey));
@@ -90,25 +77,29 @@ export function CompareView({
 
   if (!candidates.length) {
     return (
-      <EmptyState
-        icon={<GitCompare size={22} />}
-        title="Nothing to compare against"
-        body="Compare mode diffs two analyses. Analyse a second version of this project, or another commit, and it will show up here."
-      />
+      <div className="max-w-[960px]">
+        <Card className="p-6">
+          <EmptyState
+            icon={<GitCompare size={20} />}
+            title="Nothing to compare against"
+            body="Compare mode diffs two analyses. Analyze a second version of this project, or another commit, and it will show up here."
+          />
+        </Card>
+      </div>
     );
   }
 
   return (
-    <div className="space-y-4">
+    <div className="max-w-[960px] space-y-4">
       {/* Base picker */}
       <Card className="p-4">
         <div className="flex flex-wrap items-center gap-3">
-          <GitCompare size={15} className="text-accent" />
-          <span className="text-[12.5px] text-muted">Comparing</span>
+          <GitCompare size={15} className="text-muted" />
+          <span className="text-[13px] text-muted">Comparing</span>
           <select
             value={baseId ?? ""}
             onChange={(e) => setBaseId(e.target.value)}
-            className="min-w-0 flex-1 rounded-lg border border-line-300 bg-ink-850 px-3 py-2 text-[13px] text-heading outline-none transition focus:border-gold-500/50 sm:flex-none"
+            className="min-w-0 flex-1 rounded-lg border border-line-300 bg-surface-200 px-3 py-2 text-[13px] text-heading outline-none transition-colors focus:border-accent sm:flex-none"
           >
             {candidates.map((c) => (
               <option key={c.id} value={c.id}>
@@ -117,18 +108,19 @@ export function CompareView({
             ))}
           </select>
           <ArrowRight size={14} className="shrink-0 text-faint" />
-          <span className="min-w-0 truncate rounded-lg border border-line-300 bg-gold-500/[0.06] px-3 py-2 text-[13px] text-accent-hi">
+          <span className="min-w-0 truncate rounded-lg border border-accent-border bg-accent-soft px-3 py-2 text-[13px] font-medium text-accent">
             {current.name}
           </span>
           <button
+            type="button"
             onClick={() => onPickBase?.(current)}
             disabled={!onPickBase}
-            className="ml-auto text-[12px] text-muted hover:text-accent-hi disabled:opacity-40"
+            className="ml-auto text-xs font-medium text-muted transition-colors hover:text-heading disabled:opacity-40"
           >
             Use this as the base instead
           </button>
         </div>
-        <p className="mt-2.5 text-[11.5px] leading-relaxed text-faint">
+        <p className="mt-3 text-xs leading-relaxed text-muted">
           Left is before, right is after. Both sides are analyses already in your history, so this
           diff is computed locally and costs no AI calls.
         </p>
@@ -154,7 +146,6 @@ export function CompareView({
             />
           </div>
 
-          {/* Files */}
           <DiffCard
             icon={<FileText size={14} />}
             title="Files"
@@ -164,7 +155,6 @@ export function CompareView({
             emptyLabel="No file changes between these two analyses."
           />
 
-          {/* Dependencies */}
           <DiffCard
             icon={<Package size={14} />}
             title="Dependencies"
@@ -174,22 +164,19 @@ export function CompareView({
             emptyLabel="No dependency changes."
           />
 
-          {/* Languages */}
           {diff.languages.length > 0 && (
             <Card className="p-5">
               <Head icon={<Boxes size={14} />} title="Language mix" />
               <div className="mt-3 space-y-2">
                 {diff.languages.map((l) => (
-                  <div key={l.name} className="flex items-center gap-3">
-                    <span className="w-32 shrink-0 truncate text-[13px] text-heading">{l.name}</span>
-                    <span className="w-12 shrink-0 text-right font-mono text-[12px] text-muted">{l.before}</span>
+                  <div key={l.name} className="flex items-center gap-3 text-[13px]">
+                    <span className="w-32 shrink-0 truncate text-heading">{l.name}</span>
+                    <span className="w-12 shrink-0 text-right tabular-nums text-muted">{l.before}</span>
                     <ArrowRight size={12} className="shrink-0 text-faint" />
-                    <span className="w-12 shrink-0 font-mono text-[12px] text-heading">{l.after}</span>
+                    <span className="w-12 shrink-0 tabular-nums text-heading">{l.after}</span>
                     <span
-                      className={cn(
-                        "font-mono text-[12px]",
-                        l.after > l.before ? "text-emerald-400" : "text-amber-400"
-                      )}
+                      className="tabular-nums text-xs font-medium"
+                      style={{ color: l.after > l.before ? "var(--accent)" : "var(--warm-text)" }}
                     >
                       {l.after > l.before ? "+" : ""}
                       {l.after - l.before}
@@ -200,7 +187,6 @@ export function CompareView({
             </Card>
           )}
 
-          {/* Security */}
           <DiffCard
             icon={<ShieldAlert size={14} />}
             title="Security findings"
@@ -211,10 +197,10 @@ export function CompareView({
             highlightAdded
           />
 
-          <div className="flex items-start gap-2 rounded-xl border border-line-300 bg-gold-500/[0.04] px-4 py-3 text-[11.5px] leading-relaxed text-accent-hi/80">
-            <Sparkles size={13} className="mt-0.5 shrink-0 text-accent" />
+          <div className="flex items-start gap-2 rounded-xl border border-line-200 bg-surface-200 px-4 py-3 text-xs leading-relaxed text-muted">
+            <Info size={14} className="mt-0.5 shrink-0 text-muted" />
             <span>
-              A finding appearing here means it is new in this version  -" not that it was introduced
+              A finding appearing here means it is new in this version — not that it was introduced
               by it. A dependency that vanished may have been renamed rather than removed.
             </span>
           </div>
@@ -226,8 +212,8 @@ export function CompareView({
 
 function Head({ icon, title }: { icon: React.ReactNode; title: string }) {
   return (
-    <div className="flex items-center gap-2 text-[12px] font-semibold uppercase tracking-wider text-muted">
-      <span className="text-accent">{icon}</span>
+    <div className="flex items-center gap-2 text-sm font-semibold text-heading">
+      <span className="text-muted">{icon}</span>
       {title}
     </div>
   );
@@ -244,30 +230,31 @@ function Delta({
   before: number;
   after: number;
   bytes?: boolean;
-  /** For "less is better" metrics, so the colour reads correctly. */
   invert?: boolean;
 }) {
   const delta = after - before;
-  const good = invert ? delta < 0 : delta > 0;
-  const bad = invert ? delta > 0 : delta < 0;
+  const bad = invert ? delta > 0 : false;
   return (
     <Card className="p-4">
-      <div className="text-[11px] uppercase tracking-wider text-muted">{label}</div>
+      <div className="text-xs font-medium text-muted">{label}</div>
       <div className="mt-1 flex items-baseline gap-2">
-        <span className="text-[20px] font-bold text-heading">
+        <span className="text-xl font-semibold tabular-nums text-heading">
           {bytes ? fmtBytes(after) : fmtCount(after)}
         </span>
         {delta !== 0 && (
           <span
-            className={cn("font-mono text-[12px]", good ? "text-emerald-400" : bad ? "text-amber-400" : "text-muted")}
+            className="text-xs font-medium tabular-nums"
+            style={{
+              color: bad ? "var(--warm-text)" : "var(--text-muted)",
+            }}
           >
             {delta > 0 ? "+" : ""}
             {delta}
           </span>
         )}
       </div>
-      <div className="mt-0.5 text-[11px] text-faint">
-        was {bytes ? fmtBytes(before) : fmtCount(before)}
+      <div className="mt-1 text-xs tabular-nums text-faint">
+        Was {bytes ? fmtBytes(before) : fmtCount(before)}
       </div>
     </Card>
   );
@@ -298,23 +285,23 @@ function DiffCard({
     <Card className="p-5">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <Head icon={icon} title={title} />
-        <div className="flex items-center gap-3 text-[11.5px]">
-          <span className="inline-flex items-center gap-1 text-emerald-400">
-            <Plus size={11} />
+        <div className="flex items-center gap-3 text-xs font-medium">
+          <span className="inline-flex items-center gap-1 text-accent">
+            <Plus size={12} />
             {added.length} added
           </span>
-          <span className="inline-flex items-center gap-1 text-amber-400">
-            <Minus size={11} />
+          <span className="inline-flex items-center gap-1" style={{ color: "var(--warm-text)" }}>
+            <Minus size={12} />
             {removed.length} removed
           </span>
-          <span className="text-faint">{unchanged} unchanged</span>
+          <span className="font-normal text-muted">{unchanged} unchanged</span>
         </div>
       </div>
 
       {!hasChanges ? (
         <p className="mt-3 text-[13px] text-muted">{emptyLabel}</p>
       ) : (
-        <div className="mt-3 grid gap-3 sm:grid-cols-2">
+        <div className="mt-4 grid gap-4 sm:grid-cols-2">
           <Column
             label="Added"
             tone="add"
@@ -333,8 +320,9 @@ function DiffCard({
 
       {hasChanges && (added.length > cap || removed.length > cap) && (
         <button
+          type="button"
           onClick={() => setShowAll((v) => !v)}
-          className="mt-3 text-[12px] text-accent-hi hover:text-accent-hi"
+          className="mt-3 text-xs font-medium text-accent underline-offset-2 hover:underline"
         >
           {showAll ? "Show less" : `Show all ${added.length + removed.length} changes`}
         </button>
@@ -358,11 +346,11 @@ function Column({
 }) {
   return (
     <div>
-      <div className="mb-1.5 text-[11px] font-medium uppercase tracking-wider text-muted">
+      <div className="mb-2 text-xs font-medium text-muted">
         {label} ({total})
       </div>
       {items.length === 0 ? (
-        <div className="rounded-lg border border-dashed border-line-200 px-3 py-2.5 text-[12px] text-faint">
+        <div className="rounded-lg border border-dashed border-line-200 px-3 py-2 text-xs text-muted">
           Nothing {label.toLowerCase()}
         </div>
       ) : (
@@ -370,13 +358,16 @@ function Column({
           {items.map((item) => (
             <li
               key={item}
-              className={cn(
-                "truncate rounded-md px-2.5 py-1.5 font-mono text-[11.5px]",
+              style={
                 tone === "add"
                   ? highlight
-                    ? "bg-rose-500/10 text-rose-200"
-                    : "bg-emerald-500/[0.08] text-emerald-700 dark:text-emerald-300"
-                  : "bg-surface-200 text-muted line-through decoration-zinc-700"
+                    ? { background: "var(--rose-soft)", color: "var(--rose-text)" }
+                    : { background: "var(--accent-soft)", color: "var(--accent)" }
+                  : undefined
+              }
+              className={cn(
+                "truncate rounded-lg px-2.5 py-1.5 font-mono text-xs font-medium",
+                tone !== "add" && "bg-surface-200 text-muted line-through"
               )}
               title={item}
             >

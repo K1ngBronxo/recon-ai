@@ -23,8 +23,8 @@ export function AuthButton({
       type="button"
       onClick={() => navigate("/login")}
       className={cn(
-        "inline-flex items-center justify-center gap-2.5 rounded-xl font-semibold transition-all duration-150 select-none",
-        "bg-accent text-accent-ink hover:bg-accent-hi shadow-gold",
+        "inline-flex items-center justify-center gap-2.5 rounded-lg font-medium transition-colors duration-150 select-none",
+        "bg-accent text-accent-ink hover:bg-accent-hi",
         size === "lg" ? "px-7 py-3.5 text-[15px]" : "px-5 py-2.5 text-[14px]",
         className
       )}

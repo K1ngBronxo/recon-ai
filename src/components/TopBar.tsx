@@ -6,17 +6,20 @@ import {
   FileText,
   Menu,
   MessageSquare,
+  Moon,
   Plus,
   Settings as SettingsIcon,
   Share2,
+  Sun,
 } from "lucide-react";
 import type { Progress } from "../lib/types";
-import { Btn, cn, ProgressBar } from "./ui";
+import { Btn, ProgressBar, cn } from "./ui";
 import { ReconMark } from "./ReconMark";
+import { useTheme } from "./theme";
 
 function LogoMark() {
   return (
-    <div className="h-9 w-9 overflow-hidden rounded-xl sm:h-10 sm:w-10">
+    <div className="h-8 w-8 overflow-hidden rounded-lg border border-line-200 bg-surface-200 p-0.5">
       <ReconMark className="h-full w-full" />
     </div>
   );
@@ -25,8 +28,8 @@ function LogoMark() {
 export function TopBar({
   progress,
   hasProject,
+  chatOpen,
   onNew,
-  onImport,
   onExport,
   onSettings,
   onBack,
@@ -36,115 +39,136 @@ export function TopBar({
 }: {
   progress: Progress | null;
   hasProject: boolean;
+  chatOpen: boolean;
   onNew: () => void;
-  onImport: () => void;
   onExport: (kind: "md" | "json" | "pdf") => void;
   onSettings: () => void;
   onBack?: () => void;
-  /** Opens the sidebar drawer; only rendered below the `lg` breakpoint. */
+  /** Opens the sidebar drawer on narrow screens (<768px). */
   onToggleNav: () => void;
-  /** Opens the assistant drawer; only rendered below `lg` and only with a project. */
+  /** Opens and closes the right assistant panel. */
   onToggleChat: () => void;
   /** Opens the share-report dialog. */
   onShare: () => void;
 }) {
   const [exportOpen, setExportOpen] = useState(false);
+  const [theme, toggleTheme] = useTheme();
+  const isDark = theme === "dark";
+
+  const iconBtn =
+    "flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-line-200 bg-card text-muted transition-colors hover:border-line-400 hover:bg-surface-200 hover:text-heading";
 
   return (
-    <header className="z-30 flex h-16 shrink-0 items-center gap-2 border-b border-line-200 bg-ink-900/90 px-3 backdrop-blur-md sm:gap-4 sm:px-5">
-      {/* The sidebar is a drawer below `lg`, so it needs an opener here. */}
+    <header className="z-30 flex h-14 shrink-0 items-center gap-2 border-b border-line-200 bg-card px-3 sm:gap-3 sm:px-4">
       <button
+        type="button"
         onClick={onToggleNav}
         aria-label="Toggle project navigation"
-        className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-line-300 bg-surface-200 text-muted transition-all hover:border-gold-500/30 hover:bg-gold-500/10 hover:text-accent lg:hidden sm:h-10 sm:w-10"
+        className={`${iconBtn} md:hidden`}
       >
         <Menu size={16} />
       </button>
+
       {onBack && (
         <button
+          type="button"
           onClick={onBack}
           title="Back to home"
-          className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-line-300 bg-surface-200 text-muted transition-all hover:border-gold-500/30 hover:bg-gold-500/10 hover:text-accent sm:h-10 sm:w-10"
+          aria-label="Back to home"
+          className={iconBtn}
         >
           <ArrowLeft size={16} />
         </button>
       )}
-      <div className="flex shrink-0 items-center gap-3">
-        <LogoMark />
-        <div className="hidden leading-tight sm:block">
-          <div className="text-[16px] font-bold tracking-wide text-heading">
-            RECON <span className="text-accent">AI</span>
-          </div>
-          <div className="text-[10px] uppercase tracking-[0.2em] text-muted">
-            Project intelligence
-          </div>
-        </div>
-      </div>
 
-      <div className="flex items-center gap-2.5 sm:ml-6">
-        <Btn variant="primary" icon={<Plus size={15} />} onClick={onNew}>
-          <span className="hidden sm:inline">New Analysis</span>
-          <span className="sm:hidden">New</span>
-        </Btn>
-        {/* Hidden on the narrowest screens: "New" already opens the same dialog. */}
-        <span className="hidden sm:inline-flex">
-          <Btn icon={<Plus size={15} />} onClick={onImport}>
-            Import
-          </Btn>
+      <div className="hidden shrink-0 items-center gap-2 sm:flex">
+        <LogoMark />
+        <span className="hidden text-[15px] font-semibold tracking-tight text-heading sm:inline">
+          RECON AI
         </span>
       </div>
 
-      {progress && (
-        <div className="ml-2 hidden min-w-0 flex-1 sm:block sm:ml-6">
-          <ProgressBar pct={progress.pct} label={progress.label} />
-        </div>
-      )}
-      {/* On the narrowest screens the toolbar's controls do not fit, so the
-          progress readout is suppressed rather than pushing the right-hand
-          group past the viewport edge. */}
-      {progress && (
-        <div className="ml-2 min-w-0 flex-1 sm:hidden">
-          <div className="h-1 w-full overflow-hidden rounded-full bg-ink-950">
-            <div
-              className="h-full rounded-full bg-gradient-to-r from-gold-600 to-gold-400 transition-all"
-              style={{ width: `${Math.max(0, Math.min(100, progress.pct))}%` }}
-            />
+      {progress ? (
+        <>
+          <div className="ml-2 hidden min-w-0 flex-1 sm:ml-4 sm:block">
+            <ProgressBar pct={progress.pct} label={progress.label} />
           </div>
-        </div>
+          <div className="ml-1 min-w-0 flex-1 sm:hidden">
+            <div className="h-1.5 w-full overflow-hidden rounded-full bg-surface-300">
+              <div
+                className="h-full rounded-full bg-accent transition-all"
+                style={{ width: `${Math.max(4, Math.min(100, progress.pct))}%` }}
+              />
+            </div>
+          </div>
+        </>
+      ) : (
+        <div className="min-w-0 flex-1" />
       )}
-      {!progress && hasProject && <div className="ml-2 flex-1 sm:ml-6" />}
 
-      <div className="ml-auto flex shrink-0 items-center gap-1.5 sm:gap-2.5">
+      <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
+        <Btn
+          variant="primary"
+          size="sm"
+          icon={<Plus size={14} />}
+          onClick={onNew}
+          className="h-9 px-3 text-[13px]"
+        >
+          <span className="hidden sm:inline">New analysis</span>
+          <span className="sr-only sm:hidden">New analysis</span>
+        </Btn>
+
+        <button
+          type="button"
+          onClick={toggleTheme}
+          aria-label={isDark ? "Switch to light mode" : "Switch to dark mode"}
+          aria-pressed={isDark}
+          title={isDark ? "Switch to light mode" : "Switch to dark mode"}
+          className={iconBtn}
+        >
+          {isDark ? <Sun size={15} /> : <Moon size={15} />}
+        </button>
+
         {hasProject && (
           <button
+            type="button"
             onClick={onShare}
             title="Share a read-only link to this report"
-            className="flex h-9 w-9 items-center justify-center rounded-xl border border-line-200 bg-surface-200 text-muted transition-all hover:border-gold-500/30 hover:bg-gold-500/10 hover:text-accent sm:h-10 sm:w-10"
+            aria-label="Share a read-only link to this report"
+            className={iconBtn}
           >
-            <Share2 size={16} />
+            <Share2 size={15} />
           </button>
         )}
+
         {hasProject && (
           <div className="relative">
-            <Btn icon={<Download size={15} />} onClick={() => setExportOpen((v) => !v)}>
+            <Btn
+              size="sm"
+              icon={<Download size={14} />}
+              onClick={() => setExportOpen((v) => !v)}
+              className="h-9 px-2.5 sm:px-3"
+              aria-label="Export report"
+            >
               <span className="hidden sm:inline">Export</span>
             </Btn>
             {exportOpen && (
               <>
                 <div className="fixed inset-0 z-10" onClick={() => setExportOpen(false)} />
-                <div className="absolute right-0 top-full z-20 mt-2 w-48 overflow-hidden rounded-xl border border-line-300 bg-ink-800 p-1.5 shadow-card">
+                <div className="absolute right-0 top-full z-20 mt-2 w-48 overflow-hidden rounded-xl border border-line-200 bg-card p-1 shadow-lift-hover">
                   {[
-                    { k: "md" as const, label: "Markdown report", icon: <FileText size={14} /> },
-                    { k: "json" as const, label: "JSON export", icon: <FileJson size={14} /> },
-                    { k: "pdf" as const, label: "Print / PDF", icon: <Download size={14} /> },
+                    { k: "md" as const, label: "Markdown report", icon: <FileText size={14} className="text-muted" /> },
+                    { k: "json" as const, label: "JSON export", icon: <FileJson size={14} className="text-muted" /> },
+                    { k: "pdf" as const, label: "Print or PDF", icon: <Download size={14} className="text-muted" /> },
                   ].map((e) => (
                     <button
+                      type="button"
                       key={e.k}
                       onClick={() => {
                         setExportOpen(false);
                         onExport(e.k);
                       }}
-                      className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2.5 text-left text-[13px] text-heading transition-colors hover:bg-gold-500/10 hover:text-accent-hi"
+                      className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-[13px] font-medium text-heading transition-colors hover:bg-surface-200"
                     >
                       {e.icon}
                       {e.label}
@@ -155,21 +179,32 @@ export function TopBar({
             )}
           </div>
         )}
+
         <button
+          type="button"
           onClick={onSettings}
-          className="flex h-9 w-9 items-center justify-center rounded-xl border border-line-200 bg-surface-200 text-muted transition-all hover:border-gold-500/30 hover:bg-gold-500/10 hover:text-accent sm:h-10 sm:w-10"
+          className={iconBtn}
           title="Settings"
+          aria-label="Settings"
         >
-          <SettingsIcon size={16} />
+          <SettingsIcon size={15} />
         </button>
-        {/* The assistant is a drawer below `lg` too, so it needs an opener. */}
+
         {hasProject && (
           <button
+            type="button"
             onClick={onToggleChat}
             aria-label="Toggle project assistant"
-            className="flex h-9 w-9 items-center justify-center rounded-xl border border-line-200 bg-surface-200 text-muted transition-all hover:border-gold-500/30 hover:bg-gold-500/10 hover:text-accent sm:h-10 sm:w-10 lg:hidden"
+            aria-pressed={chatOpen}
+            className={cn(
+              "inline-flex h-9 shrink-0 items-center gap-2 rounded-lg border px-3 text-[13px] font-medium transition-colors",
+              chatOpen
+                ? "border-accent-border bg-accent-soft text-accent"
+                : "border-line-200 bg-card text-heading hover:border-line-400 hover:bg-surface-200"
+            )}
           >
-            <MessageSquare size={16} />
+            <MessageSquare size={15} />
+            <span className="hidden sm:inline">Ask AI</span>
           </button>
         )}
       </div>

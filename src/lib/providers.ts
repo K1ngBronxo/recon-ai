@@ -210,7 +210,7 @@ export function zipProvider(bytes: Uint8Array, name: string, kind: SourceKind): 
       return new Promise((resolve, reject) => {
         setTimeout(() => {
           try {
-            zipped = unzipSync(bytes);
+            zipped = Object.fromEntries(Object.entries(unzipSync(bytes)).map(([k, v]) => [k.replace(/\\/g, "/"), v])); // Windows zips use backslashes
             const files: FileEntry[] = Object.keys(zipped)
               .filter((p) => !p.endsWith("/"))
               .map((p) => ({ path: p, isDir: false, size: zipped![p].length }));

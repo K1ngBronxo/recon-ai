@@ -8,11 +8,15 @@ export default {
         ink: {
           950: "var(--bg)",
           900: "var(--bg-raised)",
-          850: "var(--bg-raised)",
-          800: "var(--surface-3)",
-          750: "var(--surface-4)",
+          850: "var(--card)",
+          800: "var(--surface-2)",
+          750: "var(--surface-3)",
           700: "var(--surface-4)",
           600: "var(--line-4)",
+        },
+        card: {
+          DEFAULT: "var(--card)",
+          hover: "var(--card-hover)",
         },
         surface: {
           50: "var(--surface-1)",
@@ -32,18 +36,19 @@ export default {
           DEFAULT: "var(--accent)",
           hi: "var(--accent-strong)",
           soft: "var(--accent-soft)",
+          border: "var(--accent-border)",
           ink: "var(--accent-ink)",
         },
         heading: "var(--text)",
         muted: "var(--text-muted)",
         faint: "var(--text-faint)",
         gold: {
-          200: "#dbe2ff",
-          300: "#b7c4ff",
-          400: "#8aa0ff",
-          500: "#3d63e6",
-          600: "#1f49d8",
-          700: "#15359f",
+          200: "#dfe6fb",
+          300: "#b8c7f2",
+          400: "#93a9e3",
+          500: "#2347c5",
+          600: "#1a38a3",
+          700: "#142c82",
         },
       },
       fontFamily: {
@@ -65,8 +70,9 @@ export default {
         ],
       },
       boxShadow: {
-        gold: "0 0 24px rgba(212, 175, 55, 0.25)",
-        card: "var(--shadow-card)",
+        gold: "var(--shadow-accent)",
+        lift: "var(--shadow-lift)",
+        "lift-hover": "var(--shadow-lift-hover)",
       },
       keyframes: {
         fadeUp: {
@@ -74,8 +80,8 @@ export default {
           "100%": { opacity: "1", transform: "translateY(0)" },
         },
         pulseGold: {
-          "0%, 100%": { boxShadow: "0 0 0 0 rgba(212,175,55,0.35)" },
-          "50%": { boxShadow: "0 0 0 8px rgba(212,175,55,0)" },
+          "0%, 100%": { boxShadow: "0 0 0 0 rgba(31,73,216,0.28)" },
+          "50%": { boxShadow: "0 0 0 8px rgba(31,73,216,0)" },
         },
         shimmer: {
           "0%": { backgroundPosition: "-400px 0" },

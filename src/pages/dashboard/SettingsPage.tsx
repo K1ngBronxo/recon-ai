@@ -40,7 +40,7 @@ export function SettingsPage() {
     setThemeClass(theme);
     document
       .querySelector('meta[name="theme-color"]')
-      ?.setAttribute("content", theme === "light" ? "#f7f6f2" : "#0a0a0e");
+      ?.setAttribute("content", theme === "light" ? "#f2f1ed" : "#16171a");
   };
 
   const flashSaved = () => {

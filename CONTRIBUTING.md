@@ -69,11 +69,11 @@ Please review our [Code of Conduct](CODE_OF_CONDUCT.md). Harassment, discriminat
 
 ```bash
 npm install       # install dependencies
-cp .env.example .env   # configure Firebase (see README)
+cp .env.example .env.local   # only needed for optional sign-in
 npm run dev       # start dev server on http://localhost:5173
 ```
 
-Local analysis features work without Firebase, but Google sign-in and the dashboard require a configured Firebase project (see the [README](README.md#firebase-setup)).
+Everything except sign-in and share links works with no configuration (see the [README](README.md#optional-sign-in)).
 
 ---
 
@@ -94,7 +94,7 @@ We use conventional commit messages:
 ```
 feat: add support for NuGet lockfile analysis
 fix: prevent crash when scanning empty folders
-docs: clarify Firebase setup steps
+docs: clarify optional sign-in setup
 refactor: extract shared path helpers
 chore: bump dependencies
 ```

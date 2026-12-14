@@ -40,7 +40,7 @@ a fix and given the all-clear.
 Security-sensitive areas of this project include:
 
 - **Firestore security rules** (`firestore.rules`) — user data isolation
-- **Firebase Authentication** flows — session handling and sign-in
+- **Supabase authentication** flows — session handling and sign-in
 - **Markdown rendering** (`dompurify` + `marked`) — XSS resistance
 - **Import parsing** (ZIP/APK/EXE) — malformed-file resilience
 - **AI provider communication** — API keys and payload handling
@@ -53,7 +53,7 @@ outside the threat model. We still harden parsers against malformed inputs.
 
 ## Security Best Practices for Users
 
-- Never commit your `.env` file — it contains Firebase configuration.
+- Never commit your `.env` file — it contains your Supabase keys.
 - Only analyze code you are authorized to inspect.
 - Treat heuristic findings (secrets, markers) as *signals*, not facts — verify
   before acting on them.

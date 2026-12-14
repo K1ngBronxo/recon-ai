@@ -2,7 +2,7 @@
 // exposes the same Provider contract so the scanner stays source-agnostic.
 // Everything runs entirely in the browser — no native shell required.
 import { unzipSync, strFromU8 } from "fflate";
-import type { FileEntry, SourceKind } from "./types";
+import type { ApkMeta, FileEntry, PeSummary, SourceKind } from "./types";
 
 export interface Provider {
   kind: SourceKind;
@@ -12,6 +12,26 @@ export interface Provider {
   meta?: Record<string, string>;
   load: (onStep?: (label: string) => void) => Promise<FileEntry[]>;
   readText: (path: string) => Promise<string | null>;
+  /**
+   * Structured, format-specific facts. Present only on binary providers.
+   *
+   * These exist so the AI digest can carry real manifest / header data instead
+   * of only a file tree. Both are computed lazily from bytes already in memory
+   * and never leave the browser on their own.
+   */
+  apkMeta?: () => ApkMeta;
+  peMeta?: () => PeSummary;
+  /** A small, filtered sample of human-readable strings from the binary. */
+  strings?: () => string[];
+  /**
+   * Live counters for a provider that has to pull files over the network.
+   *
+   * Present only on GitHub. The scan pipeline walks its candidate lists with
+   * `await` inside a `for` loop, so without a counter the progress bar parks on
+   * the stage number for the whole download and the import looks hung. Returns
+   * null when there is nothing to report.
+   */
+  downloadProgress?: () => { done: number; total: number } | null;
 }
 
 // ---------------------------------------------------------------------------
@@ -146,11 +166,15 @@ export function browserFolderProvider(handle: FileSystemDirectoryHandle): Provid
       const cache = new Map<string, string | null>();
       return async (path: string) => {
         if (cache.has(path)) return cache.get(path)!;
-        let parts = path.split("/");
-        let h: FileSystemDirectoryHandle | FileSystemFileHandle = handle;
-        for (const p of parts.slice(0, -1)) h = await (h as FileSystemDirectoryHandle).getDirectoryHandle(p);
         let value: string | null = null;
+        // The directory walk is inside the try as well as the file read: a
+        // handle goes stale if the folder is moved or renamed while the tab is
+        // open, and `getDirectoryHandle` then rejects. Left outside, that
+        // rejection escaped to the caller and left the file pane spinning.
         try {
+          const parts = path.split("/");
+          let h: FileSystemDirectoryHandle | FileSystemFileHandle = handle;
+          for (const p of parts.slice(0, -1)) h = await (h as FileSystemDirectoryHandle).getDirectoryHandle(p);
           const file = await (h as FileSystemDirectoryHandle).getFileHandle(parts[parts.length - 1]);
           const bytes = new Uint8Array(await (await file.getFile()).arrayBuffer());
           value = bytesToText(bytes);
@@ -177,13 +201,23 @@ export function zipProvider(bytes: Uint8Array, name: string, kind: SourceKind): 
     notes: ["Extracted archive — binary entries are listed but not decoded."],
     load(onStep) {
       onStep?.("Extracting archive…");
-      return new Promise((resolve) => {
+      // The decompression is deferred a tick so the dialog can paint its
+      // progress state first — but that also means a throw here happens inside a
+      // timer callback, where nothing can catch it. Without the try/catch a
+      // malformed archive (a truncated download, a renamed .zip) threw into the
+      // void and this promise never settled: the dialog sat on "Extracting
+      // archive…" with no way forward and no error to report.
+      return new Promise((resolve, reject) => {
         setTimeout(() => {
-          zipped = unzipSync(bytes);
-          const files: FileEntry[] = Object.keys(zipped)
-            .filter((p) => !p.endsWith("/"))
-            .map((p) => ({ path: p, isDir: false, size: zipped![p].length }));
-          resolve(files);
+          try {
+            zipped = unzipSync(bytes);
+            const files: FileEntry[] = Object.keys(zipped)
+              .filter((p) => !p.endsWith("/"))
+              .map((p) => ({ path: p, isDir: false, size: zipped![p].length }));
+            resolve(files);
+          } catch (e) {
+            reject(new Error(`This archive could not be read: ${e instanceof Error ? e.message : String(e)}`));
+          }
         }, 10);
       });
     },
@@ -223,6 +257,65 @@ export function normalizeRepo(input: string): string {
   return s.replace(/\/+$/, "");
 }
 
+/**
+ * How many `raw.githubusercontent.com` requests a GitHub import keeps in
+ * flight at once.
+ *
+ * WHY THIS EXISTS
+ * Every file read used to be its own sequential round trip, because the scan
+ * pipeline walks its candidate lists with `await` inside a `for` loop. A repo
+ * the size of `expressjs/express` therefore cost ~200 sequential requests and
+ * the better part of a minute of wall time, with the progress bar parked on
+ * "Running security scan…" from the second it started. Warming the tree through
+ * a pool turns that into a handful of round-trip waves; the scan then reads from
+ * cache and the remaining work is pure CPU.
+ *
+ * 12 is deliberately modest: it is fast enough to hide latency and slow enough
+ * that GitHub's CDN does not start refusing the burst.
+ */
+const GH_CONCURRENCY = 12;
+
+/**
+ * How far ahead of the scan the warm-up is allowed to run.
+ *
+ * These are sized against the scanner's own ceilings rather than picked round:
+ * `runSecurityScan` reads at most 400 text files and `rankKeyFiles` at most 600
+ * source files, so the union it can ever ask for is a little over 1000. A cap
+ * below that is worse than useless — the scan simply falls off the end of the
+ * queue and goes back to fetching one file at a time, which is exactly the
+ * behaviour the pool exists to remove. (`facebook/react` ran past a 900-file
+ * cap and spent two further minutes fetching the tail serially.)
+ */
+const GH_MAX_PREFETCH_FILES = 1200;
+/** Safety valve for pathological repos; the file cap normally binds first. */
+const GH_MAX_PREFETCH_BYTES = 160 * 1024 * 1024;
+/** Matches the scanner's own per-file ceiling, so nothing is warmed uselessly. */
+const GH_MAX_FILE_BYTES = 400 * 1024;
+
+const GH_MANIFESTS = new Set([
+  "package.json", "package-lock.json", "yarn.lock", "pnpm-lock.yaml",
+  "requirements.txt", "pyproject.toml", "setup.py", "setup.cfg", "Pipfile",
+  "Cargo.toml", "Cargo.lock", "go.mod", "go.sum", "pom.xml", "build.gradle",
+  "build.gradle.kts", "settings.gradle", "composer.json", "composer.lock",
+  "Gemfile", "Gemfile.lock", "pubspec.yaml", "pubspec.lock", "packages.config",
+  "Directory.Packages.props", "mix.exs", "Podfile", "Package.swift",
+]);
+
+/**
+ * Warm-up order.
+ *
+ * Manifests and README are pulled first because the dependency and detection
+ * stages run early and would otherwise stall behind speculative work. The rest
+ * keeps the tree's own order — that is the order `rankKeyFiles` reads in, and it
+ * is close to the alphabetical order the security scan uses.
+ */
+function ghPriority(path: string): number {
+  const base = path.split("/").pop() ?? "";
+  if (GH_MANIFESTS.has(base)) return 0;
+  if (/^(readme|license|licence|copying|changelog|notice|contributing)(\.|$)/i.test(base)) return 1;
+  return 2;
+}
+
 export async function githubProvider(repoInput: string): Promise<Provider> {
   const repo = normalizeRepo(repoInput);
   if (!/^[\w.-]+\/[\w.-]+$/.test(repo)) {
@@ -240,20 +333,99 @@ export async function githubProvider(repoInput: string): Promise<Provider> {
     isDir: false,
     size: t.size ?? 0,
   }));
+
+  // --- Download scheduler -------------------------------------------------
+  //
+  // `readText` is called one path at a time by the pipeline, so the only way to
+  // get concurrency is to start work before it is asked for. The scheduler below
+  // owns every request: the warm-up seeds it with the whole readable tree, and a
+  // read either finds its file already in flight or is pushed to the front of the
+  // backlog so the pipeline never waits behind speculative work.
+  //
+  // Both halves matter. An earlier version fetched anything outside the warm-up
+  // window directly, which quietly reintroduced one-request-at-a-time for the
+  // tail of a large repo.
+  const backlog: string[] = [];
+  const jobs = new Map<string, { promise: Promise<string | null>; resolve: (v: string | null) => void }>();
+  let cursor = 0;
+  let running = 0;
+  let completed = 0;
+
+  const download = async (path: string): Promise<string | null> => {
+    const url = `https://raw.githubusercontent.com/${repo}/${branch}/${path}`;
+    for (let attempt = 0; attempt < 2; attempt++) {
+      try {
+        const res = await fetch(url, { headers: { "User-Agent": "RECON-AI" } });
+        // A burst this size can trip the CDN's throttle; back off once rather
+        // than silently reporting the file as missing and skewing the scan.
+        if (res.status === 429 && attempt === 0) {
+          await new Promise((r) => setTimeout(r, 500 + Math.random() * 500));
+          continue;
+        }
+        if (!res.ok) return null;
+        const text = await res.text();
+        return text.length > 1_500_000 ? text.slice(0, 1_500_000) : text;
+      } catch {
+        if (attempt === 0) continue;
+        return null;
+      }
+    }
+    return null;
+  };
+
+  const drain = (): void => {
+    while (running < GH_CONCURRENCY && cursor < backlog.length) {
+      const path = backlog[cursor++];
+      const job = jobs.get(path);
+      if (!job) continue;
+      running++;
+      void download(path)
+        .then((text) => job.resolve(text))
+        .finally(() => {
+          completed++;
+          running--;
+          drain();
+        });
+    }
+  };
+
+  /** Queue `path` (unless it is already known) and resolve with its contents. */
+  const enqueue = (path: string, urgent = false): Promise<string | null> => {
+    const existing = jobs.get(path);
+    if (existing) return existing.promise;
+    let resolve!: (v: string | null) => void;
+    const promise = new Promise<string | null>((r) => {
+      resolve = r;
+    });
+    jobs.set(path, { promise, resolve });
+    if (urgent) backlog.splice(cursor, 0, path);
+    else backlog.push(path);
+    drain();
+    return promise;
+  };
+
+  // Seed the backlog. The cap is sized so the scan never runs off the end of it
+  // (see GH_MAX_PREFETCH_FILES).
+  {
+    let planned = 0;
+    const candidates = files
+      .filter((f) => isTextPath(f.path) && f.size > 0 && f.size <= GH_MAX_FILE_BYTES)
+      .sort((a, b) => ghPriority(a.path) - ghPriority(b.path));
+    let seeded = 0;
+    for (const f of candidates) {
+      if (seeded >= GH_MAX_PREFETCH_FILES) break;
+      if (planned + f.size > GH_MAX_PREFETCH_BYTES) continue;
+      planned += f.size;
+      seeded++;
+      void enqueue(f.path);
+    }
+  }
+
   const notes: string[] = ["Fetched via the GitHub API (metadata only, no commit history)."];
   if (tree.truncated) notes.push("Repository tree was truncated by the GitHub API — the listing is incomplete.");
-  const readText = memoRead(async (path: string) => {
-    try {
-      const res = await fetch(`https://raw.githubusercontent.com/${repo}/${branch}/${path}`, {
-        headers: { "User-Agent": "RECON-AI" },
-      });
-      if (!res.ok) return null;
-      const text = await res.text();
-      return text.length > 1_500_000 ? text.slice(0, 1_500_000) : text;
-    } catch {
-      return null;
-    }
-  });
+
+  const readText = memoRead((path: string) => enqueue(path, true));
+
   return {
     kind: "github",
     name: repo,
@@ -269,10 +441,11 @@ export async function githubProvider(repoInput: string): Promise<Provider> {
       License: info?.license?.spdx_id ?? "—",
     },
     async load(onStep) {
-      onStep?.("Fetching repository tree…");
+      onStep?.(`Fetching ${jobs.size} files…`);
       return files;
     },
     readText,
+    downloadProgress: () => (jobs.size ? { done: completed, total: jobs.size } : null),
   };
 }
 
@@ -334,46 +507,183 @@ export function parseBinaryXmlStrings(bytes: Uint8Array): string[] {
   return out;
 }
 
+/** Permissions that materially widen the attack surface when granted. */
+const RISKY_PERMISSIONS = new Set([
+  "android.permission.READ_SMS",
+  "android.permission.RECEIVE_SMS",
+  "android.permission.SEND_SMS",
+  "android.permission.READ_CALL_LOG",
+  "android.permission.WRITE_CALL_LOG",
+  "android.permission.CALL_PHONE",
+  "android.permission.READ_CONTACTS",
+  "android.permission.WRITE_CONTACTS",
+  "android.permission.RECORD_AUDIO",
+  "android.permission.CAMERA",
+  "android.permission.ACCESS_FINE_LOCATION",
+  "android.permission.ACCESS_BACKGROUND_LOCATION",
+  "android.permission.READ_PHONE_STATE",
+  "android.permission.READ_PHONE_NUMBERS",
+  "android.permission.PROCESS_OUTGOING_CALLS",
+  "android.permission.REQUEST_INSTALL_PACKAGES",
+  "android.permission.SYSTEM_ALERT_WINDOW",
+  "android.permission.WRITE_SETTINGS",
+  "android.permission.MANAGE_EXTERNAL_STORAGE",
+  "android.permission.QUERY_ALL_PACKAGES",
+  "android.permission.READ_EXTERNAL_STORAGE",
+  "android.permission.WRITE_EXTERNAL_STORAGE",
+  "android.permission.BODY_SENSORS",
+  "android.permission.GET_ACCOUNTS",
+  "android.permission.USE_BIOMETRIC",
+  "android.permission.FOREGROUND_SERVICE",
+]);
+
+/**
+ * Package prefixes that identify well-known third-party SDKs.
+ *
+ * Presence is inferred from the manifest string pool, so these are hints, not
+ * proof — a string can appear without the SDK being active.
+ */
+const SDK_PREFIXES: Array<[string, string]> = [
+  ["com.google.firebase", "Firebase"],
+  ["com.google.android.gms", "Google Play Services"],
+  ["com.google.android.material", "Material Components"],
+  ["com.facebook.", "Facebook SDK"],
+  ["com.applovin", "AppLovin"],
+  ["com.unity3d", "Unity"],
+  ["com.adjust.sdk", "Adjust"],
+  ["com.appsflyer", "AppsFlyer"],
+  ["com.amplitude", "Amplitude"],
+  ["com.mixpanel", "Mixpanel"],
+  ["com.segment.", "Segment"],
+  ["com.onesignal", "OneSignal"],
+  ["io.branch.", "Branch"],
+  ["io.sentry", "Sentry"],
+  ["com.braze", "Braze"],
+  ["com.stripe", "Stripe"],
+  ["com.braintreepayments", "Braintree"],
+  ["com.paypal", "PayPal"],
+  ["com.revenuecat", "RevenueCat"],
+  ["com.squareup", "Square (OkHttp/Retrofit)"],
+  ["okhttp3", "OkHttp"],
+  ["io.reactivex", "RxJava"],
+  ["com.crashlytics", "Crashlytics"],
+  ["com.newrelic", "New Relic"],
+  ["com.datadog", "Datadog"],
+  ["com.mapbox", "Mapbox"],
+  ["com.google.maps", "Google Maps"],
+  ["com.flurry", "Flurry"],
+  ["com.ironsource", "ironSource"],
+  ["com.bytedance", "ByteDance (Pangle)"],
+  ["com.tiktok", "TikTok SDK"],
+];
+
+/** Bare hosts and full URLs, as they appear in an APK string pool. */
+const URLISH =
+  /^(https?:\/\/[^\s"'<>]{4,}|[a-z0-9-]+(\.[a-z0-9-]+)+\.(com|net|org|io|co|dev|app|cn|ru|xyz|info|me|tv)(\/[^\s"'<>]*)?)$/i;
+
+const EMPTY_APK_META: ApkMeta = {
+  activities: [],
+  services: [],
+  receivers: [],
+  providers: [],
+  permissions: [],
+  riskyPermissions: [],
+  sdkHints: [],
+  abis: [],
+  dexFiles: [],
+  nativeLibs: 0,
+};
+
 export function apkProvider(bytes: Uint8Array, name: string): Provider {
   let zipped: Record<string, Uint8Array> | null = null;
+  let structured: ApkMeta | null = null;
   const STRINGS_CACHE: { strings: string[]; ok: boolean } = { strings: [], ok: false };
-  const derive = (): Record<string, string> => {
-    if (!zipped) return {};
-    const man = zipped["AndroidManifest.xml"];
-    if (man && !STRINGS_CACHE.ok) {
-      STRINGS_CACHE.strings = parseBinaryXmlStrings(man);
+
+  /** String pool of the binary AndroidManifest, extracted once. */
+  const manifestStrings = (): string[] => {
+    if (!zipped) return [];
+    if (!STRINGS_CACHE.ok) {
+      const man = zipped["AndroidManifest.xml"];
+      if (man) STRINGS_CACHE.strings = parseBinaryXmlStrings(man);
       STRINGS_CACHE.ok = true;
     }
-    const s = STRINGS_CACHE.strings;
-    const pkg = s.find((x) => /^[a-z][a-z0-9_]*(\.[a-z][a-z0-9_]{2,}){1,4}$/.test(x) && !/^(http|https|android|apk|com\.android)$/.test(x));
-    const perms = [...new Set(s.filter((x) => x.startsWith("android.permission.")))];
+    return STRINGS_CACHE.strings;
+  };
+
+  const buildStructured = (): ApkMeta => {
+    if (structured) return structured;
+    if (!zipped) return EMPTY_APK_META;
+
+    const s = manifestStrings();
+    const pkg = s.find(
+      (x) =>
+        /^[a-z][a-z0-9_]*(\.[a-z][a-z0-9_]{2,}){1,4}$/.test(x) &&
+        !/^(http|https|android|apk|com\.android)$/.test(x)
+    );
+    const version = s.find((x) => /^\d+\.\d+(\.\d+)?$/.test(x));
+    const permissions = [...new Set(s.filter((x) => x.startsWith("android.permission.")))].sort();
+
     const abis = new Set<string>();
-    let libs = 0;
     const dexFiles: string[] = [];
+    let nativeLibs = 0;
     for (const p of Object.keys(zipped)) {
       if (p.startsWith("lib/")) {
         const abi = p.split("/")[1];
         if (abi) abis.add(abi);
-        libs++;
+        nativeLibs++;
       }
       if (p.endsWith(".dex")) dexFiles.push(p);
     }
-    const version = s.find((x) => /^\d+\.\d+(\.\d+)?$/.test(x));
-    const meta: Record<string, string> = {
+
+    const hay = s.join("\n");
+    const sdkHints = SDK_PREFIXES.filter(([prefix]) => hay.includes(prefix)).map(([, label]) => label);
+
+    structured = {
+      packageName: pkg,
+      versionName: version,
+      // The binary XML string pool carries no component-type information, so
+      // activities/services/receivers cannot be attributed reliably. Reporting
+      // guesses here would be fabrication, so we leave them empty and let the
+      // digest describe only what was actually proved.
+      activities: [],
+      services: [],
+      receivers: [],
+      providers: [],
+      permissions,
+      riskyPermissions: permissions.filter((p) => RISKY_PERMISSIONS.has(p)),
+      sdkHints: [...new Set(sdkHints)].sort(),
+      abis: [...abis].sort(),
+      dexFiles: dexFiles.sort(),
+      nativeLibs,
+    };
+    return structured;
+  };
+
+  const derive = (): Record<string, string> => {
+    if (!zipped) return {};
+    const m = buildStructured();
+    const perms = m.permissions;
+    return {
       "File name": name,
-      "Package (heuristic)": pkg ?? "not reliably extractable",
-      "Version candidate": version ?? "—",
-      Permissions: perms.length ? perms.slice(0, 8).join(", ") + (perms.length > 8 ? ` +${perms.length - 8} more` : "") : "none found",
-      "Native ABIs": [...abis].join(", ") || "none",
-      "Native libraries": String(libs),
-      "DEX files": dexFiles.join(", ") || "none found",
+      "Package (heuristic)": m.packageName ?? "not reliably extractable",
+      "Version candidate": m.versionName ?? "—",
+      Permissions: perms.length
+        ? perms.slice(0, 8).join(", ") + (perms.length > 8 ? ` +${perms.length - 8} more` : "")
+        : "none found",
+      "Risky permissions": m.riskyPermissions.length
+        ? m.riskyPermissions.join(", ")
+        : "none from the well-known risky set",
+      "Third-party SDKs (heuristic)": m.sdkHints.length ? m.sdkHints.join(", ") : "none detected",
+      "Native ABIs": m.abis.join(", ") || "none",
+      "Native libraries": String(m.nativeLibs),
+      "DEX files": m.dexFiles.join(", ") || "none found",
       "Total files": String(Object.keys(zipped).length),
     };
-    return meta;
   };
+
   const metaText = (): string => {
     const m = derive();
-    const perms = m.Permissions === "none found" ? [] : m.Permissions.split(", ");
+    const s = buildStructured();
     const lines: string[] = [
       "# APK static metadata (heuristic)",
       "",
@@ -387,24 +697,31 @@ export function apkProvider(bytes: Uint8Array, name: string): Provider {
     lines.push(
       "",
       "## Declared permissions",
-      perms.length ? perms.map((p) => `- \`${p}\``).join("\n") : "- none found",
+      s.permissions.length ? s.permissions.map((p) => `- \`${p}\``).join("\n") : "- none found",
       "",
       "## Notes",
       "- Package/version extraction from binary XML is heuristic; treat as a hint, not a fact.",
       "- Native libraries are listed, not reversed.",
+      "- Component types (activity/service/receiver) are not attributed; the string pool does not carry that information."
     );
     return lines.join("\n");
   };
+
   return {
     kind: "apk",
     name,
     label: "Android APK (static)",
     notes: [
-      "APK inspected statically (ZIP structure + AndroidManifest string pool).",
+      "APK inspected statically in your browser (ZIP structure + AndroidManifest string pool).",
       "No execution, no decompilation of protected code, no protection bypass.",
     ],
     get meta() {
       return derive();
+    },
+    apkMeta: buildStructured,
+    strings() {
+      const s = manifestStrings();
+      return [...new Set(s.filter((x) => URLISH.test(x)))].slice(0, 40);
     },
     load(onStep) {
       onStep?.("Extracting APK…");
@@ -446,6 +763,8 @@ export interface PeMeta {
   entryPoint: string;
   imageBase: string;
   detectedMarkers: string[];
+  /** DLL names from the import directory. Empty when the table is absent. */
+  imports: string[];
   fileSize: number;
 }
 
@@ -481,6 +800,89 @@ const SECTION_FLAGS: Array<[number, string]> = [
   [0x00000040, "UNINITIALIZED_DATA"],
 ];
 
+/** Map an RVA onto a file offset using the section table. */
+function rvaToOffset(
+  rva: number,
+  secs: Array<{ va: number; vsize: number; ptr: number }>
+): number | null {
+  for (const s of secs) {
+    if (rva >= s.va && rva < s.va + Math.max(s.vsize, 1)) return s.ptr + (rva - s.va);
+  }
+  return null;
+}
+
+/**
+ * Walk the PE import directory and return the linked DLL names.
+ *
+ * This is header walking only: we follow the descriptor array and read the
+ * NUL-terminated name strings. No code is read, mapped or executed.
+ */
+function readPeImports(
+  bytes: Uint8Array,
+  dv: DataView,
+  dd: number,
+  secs: Array<{ va: number; vsize: number; ptr: number }>
+): string[] {
+  if (dd + 2 * 8 > bytes.length) return [];
+  const rva = dv.getUint32(dd + 1 * 8, true);
+  const size = dv.getUint32(dd + 1 * 8 + 4, true);
+  if (!rva || !size) return [];
+  const base = rvaToOffset(rva, secs);
+  if (base === null) return [];
+
+  const dec = new TextDecoder("ascii");
+  const names = new Set<string>();
+  // IMAGE_IMPORT_DESCRIPTOR is 20 bytes and the array is NUL-terminated.
+  for (let i = 0; i < 512; i++) {
+    const off = base + i * 20;
+    if (off + 20 > bytes.length) break;
+    const origThunk = dv.getUint32(off, true);
+    const nameRva = dv.getUint32(off + 12, true);
+    const firstThunk = dv.getUint32(off + 16, true);
+    if (!origThunk && !nameRva && !firstThunk) break;
+    const nOff = rvaToOffset(nameRva, secs);
+    if (nOff === null) continue;
+    let end = nOff;
+    while (end < bytes.length && bytes[end] !== 0 && end - nOff < 256) end++;
+    const dll = dec.decode(bytes.subarray(nOff, end)).trim();
+    if (dll) names.add(dll);
+    if (names.size >= 64) break;
+  }
+  return [...names].sort((a, b) => a.localeCompare(b));
+}
+
+/**
+ * Pull a small, filtered sample of readable strings out of a binary.
+ *
+ * Deliberately conservative: keep printable ASCII runs, drop obvious noise
+ * (padding, pure hex, single-character runs), then rank the survivors so the
+ * sample leans towards URLs, runtime names and error text. This is a triage
+ * aid, not a replacement for `strings(1)`.
+ */
+export function notableStrings(bytes: Uint8Array, limit = 60): string[] {
+  const scan = bytes.subarray(0, Math.min(bytes.length, 4 * 1024 * 1024));
+  const text = new TextDecoder("latin1", { fatal: false }).decode(scan);
+  const seen = new Set<string>();
+  const out: string[] = [];
+  for (const m of text.matchAll(/[\x20-\x7e]{6,}/g)) {
+    const s = m[0].trim();
+    if (s.length < 6 || s.length > 200) continue;
+    if (seen.has(s)) continue;
+    if (/^(.)\1+$/.test(s)) continue;
+    if (/^[0-9a-fA-F]+$/.test(s) && s.length > 12) continue;
+    if (!/[a-zA-Z]{3}/.test(s)) continue;
+    seen.add(s);
+    out.push(s);
+    if (out.length >= limit * 6) break;
+  }
+  const SIGNAL =
+    /(https?:\/\/|\.dll|\.exe|\.net|\.com|\.org|\.io|error|failed|invalid|version|python|node|electron|go1\.|rustc|UPX|Copyright)/i;
+  out.sort(
+    (a, b) => Number(SIGNAL.test(b)) - Number(SIGNAL.test(a)) || b.length - a.length
+  );
+  return out.slice(0, limit);
+}
+
 export function parsePe(bytes: Uint8Array): PeMeta {
   const dv = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
   const meta: PeMeta = {
@@ -495,6 +897,7 @@ export function parsePe(bytes: Uint8Array): PeMeta {
     entryPoint: "",
     imageBase: "",
     detectedMarkers: [],
+    imports: [],
     fileSize: bytes.length,
   };
   if (bytes.length < 0x40 || bytes[0] !== 0x4d || bytes[1] !== 0x5a) {
@@ -534,6 +937,7 @@ export function parsePe(bytes: Uint8Array): PeMeta {
       meta.isDotNet = cliRva !== 0 && cliSize > 0;
     }
     const secTab = opt + sizeOfOpt;
+    const secMap: Array<{ va: number; vsize: number; ptr: number }> = [];
     for (let i = 0; i < numSections && i < 96; i++) {
       const base = secTab + i * 40;
       if (base + 40 > bytes.length) break;
@@ -541,12 +945,21 @@ export function parsePe(bytes: Uint8Array): PeMeta {
         .decode(bytes.subarray(base, base + 8))
         .replace(/\0+$/, "")
         .trim();
+      const vsize = dv.getUint32(base + 8, true);
+      const va = dv.getUint32(base + 12, true);
       const rawSize = dv.getUint32(base + 16, true);
+      const ptr = dv.getUint32(base + 20, true);
       const chars = dv.getUint32(base + 36, true);
       const flags = SECTION_FLAGS.filter(([f]) => (chars & f) === f).map(([, l]) => l);
       meta.sections.push({ name: name || `section${i}`, size: rawSize, flags });
+      secMap.push({ va, vsize, ptr });
       if (name.toUpperCase().startsWith("UPX")) meta.isUPX = true;
     }
+
+    // Import directory (data directory index 1). Walking this gives the list of
+    // DLLs the executable links against. We read only the name strings — no
+    // code, no export table, no disassembly.
+    meta.imports = readPeImports(bytes, dv, dd, secMap);
   } catch {
     meta.detectedMarkers.push("Partial header parse (truncated file)");
   }
@@ -594,6 +1007,12 @@ function peMetaText(meta: PeMeta): string {
     "",
     ...meta.sections.map((s) => `- \`${s.name}\` — ${s.size.toLocaleString()} bytes — ${s.flags.join(", ") || "no flags"}`),
     "",
+    "## Imported libraries",
+    "",
+    meta.imports.length
+      ? meta.imports.map((d) => `- \`${d}\``).join("\n")
+      : "- none found (no import directory, or the table could not be resolved)",
+    "",
     "## Heuristic runtime markers",
     meta.detectedMarkers.length
       ? meta.detectedMarkers.map((m) => `- ${m}`).join("\n")
@@ -624,7 +1043,30 @@ export function exeProvider(bytes: Uint8Array, name: string): Provider {
         "UPX packed": m.isUPX ? "yes (heuristic)" : "no",
         "File size": `${m.fileSize.toLocaleString()} bytes`,
         "Runtime markers": m.detectedMarkers.join(", ") || "none",
+        "Imported DLLs": m.imports.length
+          ? m.imports.slice(0, 12).join(", ") + (m.imports.length > 12 ? ` +${m.imports.length - 12} more` : "")
+          : "none found",
       };
+    },
+    peMeta() {
+      if (!meta) meta = parsePe(bytes);
+      const m = meta;
+      return {
+        machine: m.machine,
+        subsystem: m.subsystem,
+        timestamp: m.timestamp,
+        entryPoint: m.entryPoint,
+        imageBase: m.imageBase,
+        isDotNet: m.isDotNet,
+        isUPX: m.isUPX,
+        sections: m.sections,
+        imports: m.imports,
+        markers: m.detectedMarkers,
+        fileSize: m.fileSize,
+      };
+    },
+    strings() {
+      return notableStrings(bytes, 40);
     },
     async load() {
       if (!meta) meta = parsePe(bytes);

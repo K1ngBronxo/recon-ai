@@ -1,5 +1,5 @@
 // Local heuristics: language, framework, entry point, build system and
-// config file detection. Everything here runs on-device so only concise
+// config file detection. Everything here runs in the browser so only concise
 // summaries ever reach the AI.
 import type { FileEntry, FrameworkInfo, LangInfo } from "../types";
 

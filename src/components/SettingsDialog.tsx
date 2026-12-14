@@ -1,7 +1,19 @@
-import { useEffect, useState } from "react";
-import { Cpu, ExternalLink, KeyRound, Loader2, Save, X, Zap } from "lucide-react";
+// The AI provider settings dialog.
+//
+// The provider list comes from `lib/providers/registry.ts`, which is the same
+// table `createClient` resolves against. Before this, the dialog hardcoded two
+// providers while the client implemented five, so OpenAI, Anthropic and Google
+// were unreachable from the UI.
+//
+// Keys are stored per provider in `settings.keys`, so switching provider does
+// not lose the key you already entered. Everything stays in localStorage and is
+// sent only to the provider you chose.
+
+import { useEffect, useMemo, useState } from "react";
+import { Check, ExternalLink, Eye, EyeOff, KeyRound, Loader2, Save, Server, X } from "lucide-react";
 import type { Settings } from "../lib/types";
-import { OPENROUTER_MODELS, createClient } from "../lib/recon/ai";
+import { createClient } from "../lib/recon/ai";
+import { BYOK_PROVIDERS, PROVIDER_MODELS, getProvider } from "../lib/providers/registry";
 import { Btn, cn } from "./ui";
 
 export function SettingsDialog({
@@ -25,202 +37,282 @@ export function SettingsDialog({
     if (open) {
       setS(settings);
       setResult(null);
-      setCustomModel(!OPENROUTER_MODELS.some((m) => m.id === settings.model));
+      setShowKey(false);
     }
   }, [open, settings]);
 
+  const def = useMemo(() => getProvider(s.provider), [s.provider]);
+  const models = PROVIDER_MODELS[def.id] ?? [];
+
+  useEffect(() => {
+    setCustomModel(models.length > 0 && !models.includes(s.model));
+    // Only when the provider changes; typing in the model box must not flip it.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [def.id]);
+
   if (!open) return null;
+
+  const currentKey = s.keys?.[def.id] ?? (def.id === settings.provider ? s.apiKey : "") ?? "";
+  const effectiveBaseUrl = s.baseUrls?.[def.id] ?? def.baseUrl;
+
+  const setKey = (value: string) => {
+    setS({
+      ...s,
+      apiKey: value,
+      keys: { ...(s.keys ?? {}), [def.id]: value },
+      ...(def.id === settings.provider ? {} : { provider: def.id }),
+    });
+  };
+
+  const setBaseUrl = (value: string) => {
+    setS({ ...s, baseUrls: { ...(s.baseUrls ?? {}), [def.id]: value } });
+  };
+
+  const chooseProvider = (id: string) => {
+    const next = getProvider(id);
+    const stored = s.keys?.[id];
+    const switching = s.provider !== id;
+    // The model MUST follow the provider: carrying `gpt-4o-mini` over to Groq
+    // guaranteed a 404 "model not found" the moment someone switched providers
+    // — the single most common BYOK failure. Only keep the model when the user
+    // typed a custom one themselves.
+    const modelFromOldList = (PROVIDER_MODELS[s.provider] ?? []).includes(s.model || "");
+    const resetModel = switching && (modelFromOldList || !s.model);
+    setS({
+      ...s,
+      provider: id,
+      apiKey: stored ?? "",
+      model: resetModel ? next.defaultModel : s.model || next.defaultModel,
+    });
+    setResult(null);
+  };
 
   const test = async () => {
     setTesting(true);
     setResult(null);
     try {
-      const client = createClient(s);
-      const reply = await client.chat(
-        [{ role: "user", content: "Reply with exactly: OK" }],
-        { temperature: 0 }
-      );
+      const client = createClient({ ...s, provider: def.id, apiKey: currentKey, model: s.model || def.defaultModel });
+      // Resolve the endpoint the client will actually hit and check reachability
+      // rules BEFORE the request, so mixed content / config errors are specific.
+      const baseOverride = s.baseUrls?.[def.id]?.trim();
+      const endpoint =
+        def.transport === "ollama"
+          ? `${(baseOverride || s.ollamaUrl || def.baseUrl).replace(/\/+$/, "")}/api/chat`
+          : def.transport === "openai"
+            ? `${(baseOverride || def.baseUrl).replace(/\/+$/, "")}/chat/completions`
+            : `${(baseOverride || def.baseUrl).replace(/\/+$/, "")}/messages`;
+      try {
+        new URL(endpoint);
+      } catch {
+        setResult({ ok: false, msg: `"${baseOverride ?? def.baseUrl}" is not a valid endpoint URL.` });
+        setTesting(false);
+        return;
+      }
+      const reply = await client.chat([{ role: "user", content: "Reply with exactly: OK" }], {
+        temperature: 0,
+      });
       setResult({ ok: true, msg: reply.slice(0, 80) });
     } catch (e) {
-      setResult({ ok: false, msg: e instanceof Error ? e.message : String(e) });
+      const msg = e instanceof Error ? e.message : String(e);
+      // A browser fetch failure on a cross-origin call is almost always CORS or
+      // a typo'd endpoint — say that instead of the useless "Failed to fetch".
+      const friendly = /failed to fetch|networkerror|load failed/i.test(msg)
+        ? `Could not reach ${def.label}. Check the endpoint URL, your connection, and whether the provider allows browser requests (CORS). Local servers (Ollama, vLLM) may need CORS enabled.`
+        : msg;
+      setResult({ ok: false, msg: friendly });
     } finally {
       setTesting(false);
     }
   };
 
-  const modelSelect = customModel ? (
-    <input
-      value={s.model}
-      onChange={(e) => setS({ ...s, model: e.target.value })}
-      placeholder="openrouter/model-slug"
-      className="w-full rounded-xl border border-white/10 bg-ink-800 px-3 py-2 text-[13px] text-zinc-100 placeholder-zinc-600 outline-none focus:border-gold-500/50"
-    />
-  ) : (
-    <select
-      value={s.model}
-      onChange={(e) => {
-        const v = e.target.value;
-        if (v === "__custom") {
-          setCustomModel(true);
-        } else {
-          setS({ ...s, model: v });
-        }
-      }}
-      className="w-full rounded-xl border border-white/10 bg-ink-800 px-3 py-2 text-[13px] text-zinc-100 outline-none focus:border-gold-500/50"
-    >
-      {OPENROUTER_MODELS.map((m) => (
-        <option key={m.id} value={m.id}>
-          {m.label}
-        </option>
-      ))}
-      <option value="__custom">Custom model slug…</option>
-    </select>
-  );
+  const save = () => {
+    onSave({
+      ...s,
+      provider: def.id,
+      apiKey: currentKey,
+      model: s.model || def.defaultModel,
+      keys: { ...(s.keys ?? {}), [def.id]: currentKey },
+    });
+  };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-ink-950/70 p-6 backdrop-blur-sm">
-      <div className="w-full max-w-lg animate-fadeUp rounded-2xl border border-white/10 bg-ink-850 shadow-card">
-        <div className="flex items-center justify-between border-b border-white/5 px-5 py-4">
-          <h2 className="text-base font-semibold text-zinc-100">Settings</h2>
+    <div className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-ink-950/70 p-4 backdrop-blur-sm sm:items-center">
+      <div className="my-auto w-full max-w-2xl animate-fadeUp rounded-2xl border border-line-300 bg-ink-850 shadow-card">
+        <div className="flex items-center justify-between border-b border-line-100 px-5 py-4">
+          <h2 className="text-base font-semibold text-heading">AI provider</h2>
           <button
             onClick={onClose}
-            className="rounded-lg p-1.5 text-zinc-500 transition hover:bg-white/5 hover:text-zinc-200"
+            className="rounded-lg p-1.5 text-muted transition hover:bg-surface-300 hover:text-heading"
+            aria-label="Close settings"
           >
             <X size={18} />
           </button>
         </div>
 
         <div className="space-y-5 p-5">
-          {/* Provider */}
+          <p className="text-[12.5px] leading-relaxed text-muted">
+            Bring your own key from any provider below, or point it at a local model. Requests go
+            straight from this browser to the provider, so your code never reaches our servers.
+          </p>
+
+          {/* Provider grid */}
           <div>
-            <label className="mb-1.5 block text-xs font-medium uppercase tracking-wider text-zinc-500">
-              AI provider
+            <label className="mb-2 block text-xs font-medium uppercase tracking-wider text-muted">
+              Provider
             </label>
-            <div className="grid grid-cols-2 gap-2">
-              {(
-                [
-                  { id: "openrouter", label: "OpenRouter", desc: "Default · cloud", icon: <Zap size={15} /> },
-                  { id: "ollama", label: "Ollama", desc: "Local · free", icon: <Cpu size={15} /> },
-                ] as const
-              ).map((p) => (
-                <button
-                  key={p.id}
-                  onClick={() => setS({ ...s, provider: p.id, model: p.id === "ollama" ? "llama3.2" : s.model })}
-                  className={cn(
-                    "rounded-xl border p-3 text-left transition",
-                    s.provider === p.id
-                      ? "border-gold-500/50 bg-gold-500/10"
-                      : "border-white/8 bg-white/[0.03] hover:border-white/20"
-                  )}
-                >
-                  <div className="flex items-center gap-1.5 text-sm font-medium text-zinc-100">
-                    {p.icon}
-                    {p.label}
-                  </div>
-                  <div className="text-[11px] text-zinc-500">{p.desc}</div>
-                </button>
-              ))}
+            <div className="grid gap-2 sm:grid-cols-3">
+              {BYOK_PROVIDERS.map((p) => {
+                const active = def.id === p.id;
+                const hasKey = Boolean(s.keys?.[p.id]);
+                return (
+                  <button
+                    key={p.id}
+                    onClick={() => chooseProvider(p.id)}
+                    className={cn(
+                      "relative rounded-xl border p-3 text-left transition",
+                      active
+                        ? "border-gold-500/50 bg-gold-500/10"
+                        : "border-line-300 bg-surface-200 hover:border-line-500"
+                    )}
+                  >
+                    <div className="flex items-center gap-1.5 text-[13px] font-medium text-heading">
+                      {p.label}
+                      {hasKey && !active && <Check size={11} className="text-emerald-400" />}
+                    </div>
+                    <div className="mt-0.5 text-[11px] leading-snug text-muted">{p.desc}</div>
+                  </button>
+                );
+              })}
             </div>
           </div>
 
-          {s.provider === "openrouter" ? (
-            <>
-              <div>
-                <label className="mb-1.5 flex items-center gap-1.5 text-xs font-medium uppercase tracking-wider text-zinc-500">
-                  <KeyRound size={12} />
-                  OpenRouter API key
-                </label>
-                <div className="flex gap-2">
-                  <input
-                    type={showKey ? "text" : "password"}
-                    value={s.apiKey}
-                    onChange={(e) => setS({ ...s, apiKey: e.target.value })}
-                    placeholder="sk-or-v1-…"
-                    className="min-w-0 flex-1 rounded-xl border border-white/10 bg-ink-800 px-3 py-2 text-[13px] text-zinc-100 placeholder-zinc-600 outline-none focus:border-gold-500/50"
-                  />
-                  <Btn onClick={() => setShowKey((v) => !v)}>{showKey ? "Hide" : "Show"}</Btn>
-                </div>
-                <a
-                  href="https://openrouter.ai/keys"
-                  target="_blank"
-                  rel="noreferrer"
-                  className="mt-1.5 inline-flex items-center gap-1 text-[11px] text-gold-300/80 hover:text-gold-200"
-                >
-                  <ExternalLink size={11} />
-                  Get a free key at openrouter.ai/keys
-                </a>
-                <div className="mt-1.5 text-[11px] text-zinc-600">
-                  Stored only on this device (localStorage). Never sent anywhere except OpenRouter.
-                </div>
-              </div>
+          {/* API key */}
+          <div>
+            <label className="mb-1.5 flex items-center gap-1.5 text-xs font-medium uppercase tracking-wider text-muted">
+              <KeyRound size={12} />
+              {def.label} API key
+              {def.keyOptional && <span className="text-faint">(not required)</span>}
+            </label>
+            <div className="flex gap-2">
+              <input
+                type={showKey ? "text" : "password"}
+                value={currentKey}
+                onChange={(e) => setKey(e.target.value)}
+                placeholder={def.keyHint ?? (def.keyOptional ? "not needed" : "your API key")}
+                autoComplete="off"
+                spellCheck={false}
+                className="min-w-0 flex-1 rounded-xl border border-line-300 bg-ink-800 px-3 py-2 font-mono text-[12.5px] text-heading placeholder-zinc-600 outline-none focus:border-gold-500/50"
+              />
+              <Btn
+                onClick={() => setShowKey((v) => !v)}
+                icon={showKey ? <EyeOff size={13} /> : <Eye size={13} />}
+              >
+                {showKey ? "Hide" : "Show"}
+              </Btn>
+            </div>
+            {def.keyUrl && (
+              <a
+                href={def.keyUrl}
+                target="_blank"
+                rel="noreferrer noopener"
+                className="mt-1.5 inline-flex items-center gap-1 text-[11px] text-accent-hi/80 hover:text-accent-hi"
+              >
+                <ExternalLink size={11} />
+                Get a key
+              </a>
+            )}
+            <div className="mt-1.5 text-[11px] text-faint">
+              Stored only in this browser, per provider. Never sent anywhere except {def.label}.
+            </div>
+          </div>
 
-              <div>
-                <label className="mb-1.5 block text-xs font-medium uppercase tracking-wider text-zinc-500">
-                  Model
-                </label>
-                {modelSelect}
-                <div className="mt-1.5 text-[11px] text-zinc-600">
-                  Curated list — any OpenRouter model slug works via “Custom model slug”.
-                </div>
+          {/* Base URL, for providers that allow one */}
+          {def.editableBaseUrl && (
+            <div>
+              <label className="mb-1.5 flex items-center gap-1.5 text-xs font-medium uppercase tracking-wider text-muted">
+                <Server size={12} />
+                Endpoint
+              </label>
+              <input
+                value={effectiveBaseUrl}
+                onChange={(e) => setBaseUrl(e.target.value)}
+                placeholder={def.baseUrl || "https://your-endpoint/v1"}
+                spellCheck={false}
+                className="w-full rounded-xl border border-line-300 bg-ink-800 px-3 py-2 font-mono text-[12.5px] text-heading placeholder-zinc-600 outline-none focus:border-gold-500/50"
+              />
+              <div className="mt-1.5 text-[11px] text-faint">
+                Point this at your own gateway, Azure deployment, or a local server. Must be
+                OpenAI-compatible.
               </div>
-            </>
-          ) : (
-            <>
-              <div>
-                <label className="mb-1.5 block text-xs font-medium uppercase tracking-wider text-zinc-500">
-                  Ollama URL
-                </label>
-                <input
-                  value={s.ollamaUrl}
-                  onChange={(e) => setS({ ...s, ollamaUrl: e.target.value })}
-                  placeholder="http://localhost:11434"
-                  className="w-full rounded-xl border border-white/10 bg-ink-800 px-3 py-2 text-[13px] text-zinc-100 outline-none focus:border-gold-500/50"
-                />
-              </div>
-              <div>
-                <label className="mb-1.5 block text-xs font-medium uppercase tracking-wider text-zinc-500">
-                  Model name
-                </label>
+            </div>
+          )}
+
+          {/* Model */}
+          <div>
+            <label className="mb-1.5 block text-xs font-medium uppercase tracking-wider text-muted">
+              Model
+            </label>
+            {models.length > 0 && !customModel ? (
+              <select
+                value={s.model}
+                onChange={(e) => {
+                  if (e.target.value === "__custom") setCustomModel(true);
+                  else setS({ ...s, model: e.target.value });
+                }}
+                className="w-full rounded-xl border border-line-300 bg-ink-800 px-3 py-2 text-[13px] text-heading outline-none focus:border-gold-500/50"
+              >
+                {models.map((m) => (
+                  <option key={m} value={m}>
+                    {m}
+                  </option>
+                ))}
+                <option value="__custom">Custom model name...</option>
+              </select>
+            ) : (
+              <div className="flex gap-2">
                 <input
                   value={s.model}
                   onChange={(e) => setS({ ...s, model: e.target.value })}
-                  placeholder="llama3.2"
-                  className="w-full rounded-xl border border-white/10 bg-ink-800 px-3 py-2 text-[13px] text-zinc-100 outline-none focus:border-gold-500/50"
+                  placeholder={def.defaultModel || "model-name"}
+                  spellCheck={false}
+                  className="min-w-0 flex-1 rounded-xl border border-line-300 bg-ink-800 px-3 py-2 font-mono text-[12.5px] text-heading placeholder-zinc-600 outline-none focus:border-gold-500/50"
                 />
-                <div className="mt-1.5 text-[11px] text-zinc-600">
-                  Make sure the model is pulled: <code className="text-gold-300">ollama pull llama3.2</code>
-                </div>
+                {models.length > 0 && <Btn onClick={() => setCustomModel(false)}>List</Btn>}
               </div>
-            </>
+            )}
+            <div className="mt-1.5 text-[11px] text-faint">
+              Any model name the provider accepts works, including one not listed here.
+            </div>
+          </div>
+
+          {def.id === "ollama" && (
+            <div className="rounded-xl border border-line-100 bg-surface-100 px-4 py-3 text-[11.5px] leading-relaxed text-muted">
+              Make sure the model is pulled:{" "}
+              <code className="text-accent-hi">ollama pull {s.model || "llama3.2"}</code>. Local
+              models never leave your machine.
+            </div>
           )}
 
           {result && (
             <div
               className={cn(
-                "rounded-xl border px-4 py-2.5 text-[13px]",
+                "rounded-xl border px-4 py-3 text-[12.5px] leading-relaxed",
                 result.ok
-                  ? "border-emerald-500/30 bg-emerald-500/10 text-emerald-200"
-                  : "border-red-500/30 bg-red-500/10 text-red-200"
+                  ? "border-emerald-500/25 bg-emerald-500/[0.07] text-emerald-700 dark:text-emerald-300"
+                  : "border-red-500/25 bg-red-500/[0.07] text-red-700 dark:text-red-300"
               )}
             >
-              {result.ok ? `Connected ✓ — ${result.msg}` : result.msg}
+              {result.ok ? `Connected. Model replied: ${result.msg}` : result.msg}
             </div>
           )}
 
-          <div className="flex items-center justify-end gap-2 border-t border-white/5 pt-4">
-            <Btn onClick={test} disabled={testing || (s.provider === "openrouter" && !s.apiKey)}>
-              {testing ? <Loader2 size={14} className="animate-spin" /> : <Zap size={14} />}
-              Test connection
+          <div className="flex flex-wrap items-center justify-end gap-2 border-t border-line-100 pt-4">
+            <Btn onClick={test} disabled={testing}>
+              {testing ? <Loader2 size={13} className="animate-spin" /> : null}
+              {testing ? "Testing..." : "Test connection"}
             </Btn>
-            <Btn
-              variant="primary"
-              icon={<Save size={14} />}
-              onClick={() => {
-                onSave(s);
-                onClose();
-              }}
-            >
-              Save settings
+            <Btn variant="primary" icon={<Save size={13} />} onClick={save}>
+              Save
             </Btn>
           </div>
         </div>

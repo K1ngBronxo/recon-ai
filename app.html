@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#f0ede6" />
+    <title>RECON AI: read a codebase like a map</title>
+    <meta
+      name="description"
+      content="Point RECON AI at a GitHub repo, ZIP, folder or APK for an architecture map, ranked key files and a security scan. Free, no account needed."
+    />
+    <!-- Social cards -->
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="RECON AI" />
+    <meta property="og:title" content="RECON AI: read a codebase like a map" />
+    <meta
+      property="og:description"
+      content="Free, open-source project intelligence: architecture maps, dependency analysis and security scans for repos, ZIPs, APKs and EXEs — right in your browser with your own AI key or local Ollama."
+    />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content="RECON AI: read a codebase like a map" />
+    <meta
+      name="twitter:description"
+      content="Free, open-source project intelligence for repos, ZIPs, APKs and EXEs — in your browser with your own AI key or local Ollama."
+    />
+    <!-- Apply the saved theme before first paint so there is no flash.
+         External file because the production CSP forbids inline scripts. -->
+    <script src="/theme.js"></script>
+    <!-- Typography: Bricolage Grotesque for voice, JetBrains Mono for code. -->
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,300..800&family=JetBrains+Mono:wght@400;500;600&display=swap"
+      rel="stylesheet"
+    />
+    <!-- Favicon & Brand Icons -->
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32x32.png" />
+    <link rel="icon" type="image/png" sizes="16x16" href="/favicon-16x16.png" />
+    <link rel="icon" type="image/png" sizes="512x512" href="/favicon-512.png" />
+    <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png" />
+    <link rel="shortcut icon" href="/favicon.ico" />
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>

@@ -1,35 +1,58 @@
 /** @type {import('tailwindcss').Config} */
 export default {
+  darkMode: "class",
   content: ["./index.html", "./src/**/*.{ts,tsx}"],
   theme: {
     extend: {
       colors: {
         ink: {
-          950: "#07070B",
-          900: "#0A0A0F",
-          850: "#0F0F16",
-          800: "#14141D",
-          750: "#181824",
-          700: "#1E1E2C",
-          600: "#2A2A3C",
+          950: "var(--bg)",
+          900: "var(--bg-raised)",
+          850: "var(--bg-raised)",
+          800: "var(--surface-3)",
+          750: "var(--surface-4)",
+          700: "var(--surface-4)",
+          600: "var(--line-4)",
         },
+        surface: {
+          50: "var(--surface-1)",
+          100: "var(--surface-1)",
+          200: "var(--surface-2)",
+          300: "var(--surface-3)",
+          400: "var(--surface-4)",
+          500: "var(--surface-5)",
+        },
+        line: {
+          100: "var(--line-1)",
+          200: "var(--line-2)",
+          300: "var(--line-3)",
+          500: "var(--line-5)",
+        },
+        accent: {
+          DEFAULT: "var(--accent)",
+          hi: "var(--accent-strong)",
+          soft: "var(--accent-soft)",
+          ink: "var(--accent-ink)",
+        },
+        heading: "var(--text)",
+        muted: "var(--text-muted)",
+        faint: "var(--text-faint)",
         gold: {
-          200: "#FBE9B7",
-          300: "#F3D67A",
-          400: "#E8C15A",
-          500: "#D4AF37",
-          600: "#B8962E",
-          700: "#8F7320",
+          200: "#dbe2ff",
+          300: "#b7c4ff",
+          400: "#8aa0ff",
+          500: "#3d63e6",
+          600: "#1f49d8",
+          700: "#15359f",
         },
       },
       fontFamily: {
         sans: [
-          "Inter",
+          "Bricolage Grotesque",
           "system-ui",
           "-apple-system",
           "Segoe UI",
           "Roboto",
-          "Helvetica Neue",
           "sans-serif",
         ],
         mono: [
@@ -43,7 +66,7 @@ export default {
       },
       boxShadow: {
         gold: "0 0 24px rgba(212, 175, 55, 0.25)",
-        card: "0 8px 30px rgba(0, 0, 0, 0.35)",
+        card: "var(--shadow-card)",
       },
       keyframes: {
         fadeUp: {
@@ -62,12 +85,19 @@ export default {
           "0%": { transform: "rotate(0deg)" },
           "100%": { transform: "rotate(360deg)" },
         },
+        // Sweeps a short bar across the track. Used where the work has started
+        // but its size is not known yet — contacting GitHub, for instance.
+        indeterminate: {
+          "0%": { transform: "translateX(-100%)" },
+          "100%": { transform: "translateX(320%)" },
+        },
       },
       animation: {
         fadeUp: "fadeUp 0.35s ease-out both",
         pulseGold: "pulseGold 2s ease-in-out infinite",
         shimmer: "shimmer 1.6s linear infinite",
         spinSlow: "spinSlow 8s linear infinite",
+        indeterminate: "indeterminate 1.15s ease-in-out infinite",
       },
     },
   },

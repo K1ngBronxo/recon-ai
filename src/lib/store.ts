@@ -10,15 +10,34 @@ export const DEFAULT_SETTINGS: Settings = {
   apiKey: "",
   model: "openrouter/auto",
   ollamaUrl: "http://localhost:11434",
+  byokEnabled: false,
+  keys: {},
 };
 
+/**
+ * Load settings, merging over defaults so an existing localStorage blob keeps
+ * working. The app is BYOK-only; a stored provider key is simply the provider
+ * the user configured.
+ */
 export function loadSettings(): Settings {
   try {
     const raw = localStorage.getItem(K_SETTINGS);
-    if (!raw) return { ...DEFAULT_SETTINGS };
-    return { ...DEFAULT_SETTINGS, ...JSON.parse(raw) };
+    if (!raw) return { ...DEFAULT_SETTINGS, keys: {} };
+    const parsed = JSON.parse(raw) as Partial<Settings>;
+    const merged: Settings = { ...DEFAULT_SETTINGS, ...parsed, keys: { ...(parsed.keys ?? {}) } };
+    if (!merged.provider || merged.provider === "managed") {
+      merged.provider = DEFAULT_SETTINGS.provider;
+    }
+    if (merged.apiKey) {
+      merged.byokEnabled = parsed.byokEnabled ?? true;
+      if (!merged.keys?.[merged.provider]) {
+        merged.keys = { ...merged.keys, [merged.provider]: merged.apiKey };
+      }
+    }
+    if (!merged.model) merged.model = "openrouter/auto";
+    return merged;
   } catch {
-    return { ...DEFAULT_SETTINGS };
+    return { ...DEFAULT_SETTINGS, keys: {} };
   }
 }
 

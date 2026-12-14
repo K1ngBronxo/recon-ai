@@ -1,0 +1,37 @@
+# Files excluded from Vercel uploads.
+#
+# Build and dependency output that Vercel regenerates itself.
+node_modules
+dist
+.build
+
+# A 87 MB stray binary in the repo root. It is not part of the app and was
+# aborting the deployment upload.
+node_test.exe
+
+# Local scratch and documents that should not be served.
+tmp
+*.log
+.preview.log
+build_log.txt
+tsc_out.txt
+env_keys.txt
+_build.ps1
+_envtest.ps1
+/reconai.png
+
+# Local tool state and media that never ship.
+.freebuff
+.workbuddy-ai
+video
+
+# Local configuration and credentials.
+.env
+.env.local
+.env*
+.vercel
+
+# Repo housekeeping.
+.git
+.github
+.gitignore

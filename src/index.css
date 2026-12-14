@@ -2,8 +2,59 @@
 @tailwind components;
 @tailwind utilities;
 
+/*
+ * Theme tokens.
+ *
+ * Dark is the default; `.light` on <html> flips the same variables. Every
+ * component reads these through the Tailwind palette (surface-*, line-*),
+ * which is what makes the theme toggle real instead of cosmetic.
+ */
 :root {
   color-scheme: dark;
+  --bg: #0f1017;
+  --bg-raised: #171923;
+  --surface-1: rgba(255, 255, 255, 0.024);
+  --surface-2: rgba(255, 255, 255, 0.045);
+  --surface-3: rgba(255, 255, 255, 0.075);
+  --surface-4: rgba(255, 255, 255, 0.11);
+  --surface-5: rgba(255, 255, 255, 0.16);
+  --line-1: rgba(255, 255, 255, 0.05);
+  --line-2: rgba(255, 255, 255, 0.08);
+  --line-3: rgba(255, 255, 255, 0.13);
+  --line-4: rgba(255, 255, 255, 0.2);
+  --line-5: rgba(255, 255, 255, 0.3);
+  --accent: #8aa0ff;
+  --accent-strong: #b7c4ff;
+  --accent-soft: rgba(138, 160, 255, 0.16);
+  --accent-ink: #0b1030;
+  --text: #e6e6ee;
+  --text-muted: #9c9cab;
+  --text-faint: #6d6d7e;
+  --shadow-card: 0 8px 30px rgba(0, 0, 0, 0.35);
+}
+
+html.light {
+  color-scheme: light;
+  --bg: #f0ede6;
+  --bg-raised: #fbfaf7;
+  --surface-1: rgba(18, 19, 26, 0.028);
+  --surface-2: rgba(18, 19, 26, 0.05);
+  --surface-3: rgba(18, 19, 26, 0.075);
+  --surface-4: rgba(18, 19, 26, 0.1);
+  --surface-5: rgba(18, 19, 26, 0.14);
+  --line-1: rgba(18, 19, 26, 0.08);
+  --line-2: rgba(18, 19, 26, 0.12);
+  --line-3: rgba(18, 19, 26, 0.16);
+  --line-4: rgba(18, 19, 26, 0.22);
+  --line-5: rgba(18, 19, 26, 0.3);
+  --accent: #1f49d8;
+  --accent-strong: #15359f;
+  --accent-soft: rgba(31, 73, 216, 0.1);
+  --accent-ink: #ffffff;
+  --text: #12131a;
+  --text-muted: #52566a;
+  --text-faint: #7c8092;
+  --shadow-card: 0 8px 30px rgba(31, 27, 14, 0.1);
 }
 
 html,
@@ -14,9 +65,10 @@ body,
 
 body {
   margin: 0;
-  background: #07070b;
-  color: #d4d4de;
-  font-family: Inter, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", sans-serif;
+  background: var(--bg);
+  color: var(--text);
+  font-family: "Bricolage Grotesque", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  font-feature-settings: "ss01" on, "ss02" on;
   -webkit-font-smoothing: antialiased;
   overflow-y: auto;
 }
@@ -24,25 +76,25 @@ body {
 /* Scrollbars */
 * {
   scrollbar-width: thin;
-  scrollbar-color: #2a2a3c transparent;
+  scrollbar-color: var(--line-4) transparent;
 }
 *::-webkit-scrollbar {
   width: 6px;
   height: 6px;
 }
 *::-webkit-scrollbar-thumb {
-  background: #2a2a3c;
+  background: var(--line-4);
   border-radius: 8px;
 }
 *::-webkit-scrollbar-thumb:hover {
-  background: #3a3a4c;
+  background: var(--line-5);
 }
 *::-webkit-scrollbar-track {
   background: transparent;
 }
 
 ::selection {
-  background: rgba(212, 175, 55, 0.35);
+  background: var(--accent-soft);
 }
 
 /* Smooth transitions for interactive elements */
@@ -53,23 +105,23 @@ a {
 
 /* Focus ring */
 *:focus-visible {
-  outline: 2px solid rgba(212, 175, 55, 0.5);
+  outline: 2px solid var(--accent);
   outline-offset: 2px;
   border-radius: 4px;
 }
 
-/* Markdown typography */
+/* Markdown typography — themed, never hardcoded */
 .md {
   line-height: 1.7;
   font-size: 14px;
-  color: #d4d4de;
+  color: var(--text);
   word-wrap: break-word;
 }
 .md h1 {
   font-size: 22px;
   font-weight: 700;
   margin: 24px 0 12px;
-  color: #f3d67a;
+  color: var(--accent-strong);
 }
 .md h1:first-child {
   margin-top: 0;
@@ -78,21 +130,21 @@ a {
   font-size: 18px;
   font-weight: 700;
   margin: 22px 0 10px;
-  color: #e8c15a;
-  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+  color: var(--accent);
+  border-bottom: 1px solid var(--line-2);
   padding-bottom: 6px;
 }
 .md h3 {
   font-size: 15px;
   font-weight: 600;
   margin: 18px 0 8px;
-  color: #d4d4de;
+  color: var(--text);
 }
 .md h4 {
   font-size: 14px;
   font-weight: 600;
   margin: 14px 0 6px;
-  color: #b8b8c8;
+  color: var(--text-muted);
 }
 .md p {
   margin: 10px 0;
@@ -106,20 +158,20 @@ a {
   margin: 4px 0;
 }
 .md li::marker {
-  color: #d4af37;
+  color: var(--accent);
 }
 .md code {
-  background: rgba(255, 255, 255, 0.08);
-  border: 1px solid rgba(255, 255, 255, 0.07);
+  background: var(--surface-3);
+  border: 1px solid var(--line-2);
   padding: 2px 6px;
   border-radius: 5px;
   font-family: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
   font-size: 12.5px;
-  color: #f3d67a;
+  color: var(--accent-strong);
 }
 .md pre {
-  background: #0c0c13;
-  border: 1px solid rgba(255, 255, 255, 0.06);
+  background: var(--bg-raised);
+  border: 1px solid var(--line-2);
   border-radius: 12px;
   padding: 14px;
   overflow-x: auto;
@@ -129,14 +181,14 @@ a {
   background: transparent;
   border: none;
   padding: 0;
-  color: #c9c9d6;
+  color: var(--text);
 }
 .md blockquote {
-  border-left: 3px solid #d4af37;
+  border-left: 3px solid var(--accent);
   margin: 12px 0;
   padding: 4px 16px;
-  color: #9a9aa8;
-  background: rgba(212, 175, 55, 0.04);
+  color: var(--text-muted);
+  background: var(--accent-soft);
   border-radius: 0 10px 10px 0;
 }
 .md table {
@@ -147,33 +199,33 @@ a {
 }
 .md th,
 .md td {
-  border: 1px solid rgba(255, 255, 255, 0.08);
+  border: 1px solid var(--line-3);
   padding: 8px 12px;
   text-align: left;
 }
 .md th {
-  background: rgba(255, 255, 255, 0.04);
-  color: #e8c15a;
+  background: var(--surface-2);
+  color: var(--accent);
   font-weight: 600;
 }
 .md a {
-  color: #e8c15a;
+  color: var(--accent);
   text-decoration: underline;
   text-underline-offset: 2px;
 }
 .md a:hover {
-  color: #f3d67a;
+  color: var(--accent-strong);
 }
 .md hr {
-  border-color: rgba(255, 255, 255, 0.1);
+  border-color: var(--line-3);
   margin: 18px 0;
 }
 .md strong {
-  color: #e8e8f0;
+  color: var(--text);
   font-weight: 600;
 }
 .md em {
-  color: #a8a8b8;
+  color: var(--text-muted);
 }
 
 /* Typing indicator */
@@ -181,7 +233,7 @@ a {
   width: 5px;
   height: 5px;
   border-radius: 9999px;
-  background: #e8c15a;
+  background: var(--accent);
   animation: typing-bounce 1.2s infinite;
 }
 .typing-dot:nth-child(2) {
@@ -206,17 +258,11 @@ a {
 /* Subtle grid background used on landing/login */
 .bg-grid {
   background-image:
-    linear-gradient(rgba(255, 255, 255, 0.025) 1px, transparent 1px),
-    linear-gradient(90deg, rgba(255, 255, 255, 0.025) 1px, transparent 1px);
+    linear-gradient(var(--line-1) 1px, transparent 1px),
+    linear-gradient(90deg, var(--line-1) 1px, transparent 1px);
   background-size: 44px 44px;
   mask-image: radial-gradient(ellipse 70% 60% at 50% 30%, black 40%, transparent 100%);
   -webkit-mask-image: radial-gradient(ellipse 70% 60% at 50% 30%, black 40%, transparent 100%);
-}
-
-/* Subtle glass morphism effect */
-.glass {
-  backdrop-filter: blur(12px) saturate(1.5);
-  -webkit-backdrop-filter: blur(12px) saturate(1.5);
 }
 
 /* Gradient border effect */
@@ -244,4 +290,117 @@ a {
 .hover-lift:hover {
   transform: translateY(-1px);
   box-shadow: 0 4px 20px rgba(0, 0, 0, 0.3);
+}
+
+/* Landing mockup animations (prefers-reduced-motion users get the final state rendered directly) */
+.mock-caret {
+  display: inline-block;
+  width: 1px;
+  height: 0.85em;
+  margin-left: 1px;
+  background: var(--accent);
+  vertical-align: text-bottom;
+  animation: mock-caret-blink 0.85s steps(1) infinite;
+}
+@keyframes mock-caret-blink {
+  0%, 49% { opacity: 1; }
+  50%, 100% { opacity: 0; }
+}
+.mock-fade-in {
+  animation: mock-fade-in 0.4s ease-out both;
+}
+@keyframes mock-fade-in {
+  from { opacity: 0; transform: translateY(4px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+.mock-node-pulse {
+  animation: mock-node-pulse 2.4s ease-in-out infinite;
+}
+@keyframes mock-node-pulse {
+  0%, 100% { opacity: 0.75; }
+  50% { opacity: 1; }
+}
+
+/* ------------------------------------------------------------------ */
+/* Landing motion system.                                              */
+/* Transform/opacity only. The initial hidden states are gated on .js  */
+/* (set on <html> before paint by theme.js) so non-JS visitors and     */
+/* reduced-motion users always see the final state.                    */
+/* ------------------------------------------------------------------ */
+
+html {
+  scroll-behavior: smooth;
+}
+
+/* Headline words: rise and unblur, staggered via --d. */
+.hero-word {
+  display: inline-block;
+}
+.js .hero-word {
+  opacity: 0;
+  transform: translateY(0.55em);
+  filter: blur(6px);
+  transition:
+    opacity 0.7s cubic-bezier(0.22, 1, 0.36, 1) var(--d, 0ms),
+    transform 0.7s cubic-bezier(0.22, 1, 0.36, 1) var(--d, 0ms),
+    filter 0.7s cubic-bezier(0.22, 1, 0.36, 1) var(--d, 0ms);
+}
+.js .hero-word-run {
+  opacity: 1;
+  transform: translateY(0);
+  filter: blur(0);
+}
+
+/* Gold underline sweeps under the accent phrase once its word lands. */
+.hero-underline {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: -0.1em;
+  height: 3px;
+  border-radius: 2px;
+  background: var(--accent);
+  transform: scaleX(0);
+  transform-origin: left;
+}
+.js .hero-underline {
+  transition: transform 0.8s cubic-bezier(0.22, 1, 0.36, 1) 0.62s;
+}
+.js .hero-word-run .hero-underline {
+  transform: scaleX(1);
+}
+
+/* Reveal on first view: parent gets .in-view from IntersectionObserver,
+   .reveal-item children stagger via --d. */
+.js .reveal-item {
+  opacity: 0;
+  transform: translateY(16px);
+  transition:
+    opacity 0.7s ease var(--d, 0ms),
+    transform 0.7s cubic-bezier(0.22, 1, 0.36, 1) var(--d, 0ms);
+}
+.js .in-view .reveal-item {
+  opacity: 1;
+  transform: translateY(0);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+  .js .hero-word {
+    opacity: 1;
+    transform: none;
+    filter: none;
+    transition: none;
+  }
+  .js .hero-underline {
+    transform: scaleX(1);
+    transition: none;
+  }
+  .js .reveal-item {
+    opacity: 1;
+    transform: none;
+    transition: none;
+  }
 }

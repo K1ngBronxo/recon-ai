@@ -1,0 +1,20 @@
+{
+  "//": "Type-check config for the Vercel serverless functions in api/.",
+  "//2": "These run in Node, not the browser, so they need different libs and types from the SPA. Previously nothing checked them: the root tsconfig only includes `src`, so `npm run build` stayed green while Vercel's own build reported real type errors in api/.",
+  "compilerOptions": {
+    "target": "ES2022",
+    "lib": ["ES2022"],
+    "module": "ESNext",
+    "moduleResolution": "bundler",
+    "types": ["node"],
+    "strict": true,
+    "noEmit": true,
+    "skipLibCheck": true,
+    "esModuleInterop": true,
+    "resolveJsonModule": true,
+    "isolatedModules": true,
+    "forceConsistentCasingInFileNames": true,
+    "allowImportingTsExtensions": true
+  },
+  "include": ["api"]
+}

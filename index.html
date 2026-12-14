@@ -1,17 +1,121 @@
 <!doctype html>
-<html lang="en" class="dark">
-  <head>
-    <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <meta name="theme-color" content="#07070B" />
-    <meta
-      name="description"
-      content="RECON AI — your intelligent workspace powered by AI. Understand any codebase instantly with Google sign-in."
-    />
-    <title>RECON AI — Intelligent workspace powered by AI</title>
-  </head>
-  <body>
-    <div id="root"></div>
-    <script type="module" src="/src/main.tsx"></script>
-  </body>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>RECON: read a codebase like a map</title>
+<meta name="description" content="Point RECON at a GitHub repo, ZIP, folder or APK and get an architecture map, ranked key files and a security scan. Free and open source. No account needed.">
+<meta property="og:title" content="RECON: read a codebase like a map">
+<meta property="og:description" content="Free and open source. No account needed.">
+<meta property="og:image" content="https://recona1.vercel.app/landing/og.jpg">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="preload" href="/landing/hero.webp" as="image">
+<link rel="stylesheet" href="/src/landing/scrollcraft.css">
+<link rel="stylesheet" href="/src/landing/landing.css">
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header class="top">
+  <a class="mark" href="/">RECON AI</a>
+  <nav aria-label="Main">
+    <a href="#survey">How it reads</a>
+    <a href="#open">Open source</a>
+    <a class="btn" href="/app">Open the app</a>
+  </nav>
+</header>
+
+<main id="main">
+  <section class="hero">
+    <img class="hero__art" src="/landing/hero.webp" width="1920" height="1080" alt="" data-depth>
+    <div class="hero__copy">
+      <h1>Read a codebase like a map.</h1>
+      <p>RECON draws how a project fits together, ranks the files worth reading first and points at what could bite you.</p>
+      <div class="actions">
+        <a class="btn btn--big" href="/app">Open the app</a>
+        <a class="btn btn--big btn--ghost" href="#survey">See it read a project</a>
+      </div>
+      <p class="fine">Free and open source. No account needed.</p>
+    </div>
+  </section>
+
+  <section class="inputs" data-sc-act="pan" data-sc-span="2.6">
+    <div data-sc-stage>
+      <div class="rail" data-sc-pan="0.02" role="list" aria-label="What you can give RECON">
+        <h2 class="rail__lead" role="listitem">Give it almost anything.</h2>
+        <article role="listitem"><b>GitHub repo</b><p>Paste the address. No clone, no setup.</p></article>
+        <article role="listitem"><b>ZIP</b><p>Drop the archive someone sent you.</p></article>
+        <article role="listitem"><b>Folder</b><p>Pick a project straight from your disk.</p></article>
+        <article role="listitem" class="rail__hot"><b>APK</b><p>See what an Android app asks your phone for.</p></article>
+      </div>
+    </div>
+  </section>
+
+  <section id="survey" class="survey" data-survey>
+    <div class="survey__stage">
+      <h2>Watch it survey a project.</h2>
+      <div class="survey__grid">
+        <svg class="map" viewBox="0 0 800 520" role="img" aria-label="Example dependency map of a small web project">
+          <g class="edges">
+            <path pathLength="1" d="M400 260 L190 130"/><path pathLength="1" d="M400 260 L620 120"/><path pathLength="1" d="M400 260 L170 390"/>
+            <path pathLength="1" d="M400 260 L610 400"/><path pathLength="1" d="M620 120 L720 250"/><path pathLength="1" d="M170 390 L330 470"/><path pathLength="1" d="M190 130 L80 250"/>
+          </g>
+          <g class="nodes">
+            <g transform="translate(400 260)"><g class="n"><rect x="-75" y="-28" width="150" height="56" rx="10"/><text>server.js</text></g></g>
+            <g transform="translate(190 130)"><g class="n"><rect x="-70" y="-24" width="140" height="48" rx="10"/><text>router.js</text></g></g>
+            <g transform="translate(620 120)"><g class="n"><rect x="-55" y="-24" width="110" height="48" rx="10"/><text>db.js</text></g></g>
+            <g transform="translate(170 390)"><g class="n"><rect x="-60" y="-24" width="120" height="48" rx="10"/><text>auth.js</text></g></g>
+            <g transform="translate(610 400)"><g class="n n--hot"><rect x="-70" y="-24" width="140" height="48" rx="10"/><text>config.js</text></g></g>
+            <g transform="translate(720 250)"><g class="n"><rect x="-62" y="-22" width="124" height="44" rx="10"/><text>models.js</text></g></g>
+            <g transform="translate(330 470)"><g class="n"><rect x="-58" y="-22" width="116" height="44" rx="10"/><text>token.js</text></g></g>
+            <g transform="translate(80 250)"><g class="n"><rect x="-60" y="-22" width="120" height="44" rx="10"/><text>views.js</text></g></g>
+          </g>
+        </svg>
+        <div class="notes">
+          <ol class="rank" aria-label="Files to read first">
+            <li><code>server.js</code><span>Everything passes through here</span></li>
+            <li><code>router.js</code><span>Where each request goes</span></li>
+            <li><code>auth.js</code><span>Who is allowed in</span></li>
+          </ol>
+          <div class="finding"><b>A key is written into config.js</b><p>Move it to an environment variable and rotate it.</p></div>
+          <p class="fine">Example project, drawn to show the idea.</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="film">
+    <video muted loop playsinline controls preload="none" width="1280" height="720" poster="/landing/recon-film.webp" aria-label="RECON in 24 seconds">
+      <source src="/landing/recon-film.mp4" type="video/mp4">
+    </video>
+  </section>
+
+  <section class="answers">
+    <h2>Then ask it things.</h2>
+    <ul>
+      <li><b>Plain-English walkthroughs</b><span>Answers name the file they came from, so you can check them.</span></li>
+      <li><b>Security scan</b><span>Hardcoded secrets, risky Android permissions and dependency advisories.</span></li>
+      <li><b>Your model, your key</b><span>Use your own provider key, or a local model with Ollama.</span></li>
+      <li><b>Take it with you</b><span>Export the report and keep it next to the code.</span></li>
+    </ul>
+  </section>
+
+  <section id="open" class="open">
+    <img src="/landing/top.webp" width="1100" height="1100" loading="lazy" alt="">
+    <div>
+      <h2>Free. All of it.</h2>
+      <p>No plans, no trial, no card. RECON is open source under Apache 2.0, so you can read every line, run it yourself and change it.</p>
+      <p>Your source is read in your browser. When you ask the AI something, excerpts go to the provider you chose.</p>
+      <p>Sign in only if you want to keep your work and share reports.</p>
+      <a class="btn btn--big" href="/app">Open the app</a>
+    </div>
+  </section>
+</main>
+
+<footer>
+  <span>RECON by Nyarko Charles Kwadwo</span>
+  <nav aria-label="Legal"><a href="/privacy">Privacy</a><a href="/terms">Terms</a><a href="/login">Sign in</a></nav>
+</footer>
+<script type="module" src="/src/landing/main.js"></script>
+</body>
 </html>

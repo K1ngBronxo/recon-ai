@@ -3,6 +3,8 @@ node_modules
 
 # Build output
 dist
+# Bundle produced by tmp/run-test.mjs
+.build
 
 # Firebase
 firebase-debug.log
@@ -24,3 +26,6 @@ Thumbs.db
 .idea
 .vscode/*
 !.vscode/extensions.json
+
+.vercel
+.env*

@@ -12,8 +12,24 @@ interface Pattern {
   label: string;
 }
 
-const PATTERNS: Pattern[] = [
-  { re: /\bAKIA[0-9A-Z]{16}\b/g, severity: "high", category: "Cloud credential", label: "Potential AWS Access Key ID" },
+/** The finding categories that count as secret or credential scanning. */
+export const SECRET_CATEGORIES: ReadonlySet<string> = new Set([
+  "Cloud credential",
+  "Credential",
+  "Payment credential",
+  "API key",
+  "Secret",
+  "Token",
+  "Hard-coded secret",
+  "Environment file",
+]);
+
+/** True when a finding is a secret or credential hit. */
+export function isSecretFinding(f: SecurityFinding): boolean {
+  return SECRET_CATEGORIES.has(f.category);
+}
+
+const PATTERNS: Pattern[] = [  { re: /\bAKIA[0-9A-Z]{16}\b/g, severity: "high", category: "Cloud credential", label: "Potential AWS Access Key ID" },
   { re: /\b(ghp|gho|ghu|ghs|ghr)_[A-Za-z0-9]{36}\b/g, severity: "high", category: "Credential", label: "Potential GitHub token" },
   { re: /\bgithub_pat_[A-Za-z0-9_]{22,}\b/g, severity: "high", category: "Credential", label: "Potential GitHub fine-grained token" },
   { re: /\bxox[baprs]-[A-Za-z0-9-]{10,}\b/g, severity: "high", category: "Credential", label: "Potential Slack token" },

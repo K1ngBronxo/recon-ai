@@ -29,13 +29,13 @@ function Row({
         className={cn(
           "flex w-full items-center gap-1.5 rounded-lg py-[3px] pr-2 text-left text-[13px] transition-colors",
           isSelected
-            ? "bg-gold-500/15 text-gold-200"
-            : "text-zinc-300 hover:bg-white/[0.06] hover:text-zinc-100",
+            ? "bg-gold-500/15 text-accent-hi"
+            : "text-heading hover:bg-surface-300 hover:text-heading",
           node.isDir && "font-medium"
         )}
         title={node.path}
       >
-        <span className="flex w-[14px] shrink-0 items-center justify-center text-gold-500/70">
+        <span className="flex w-[14px] shrink-0 items-center justify-center text-accent/70">
           {node.isDir ? (
             isOpen ? <ChevronDown size={13} /> : <ChevronRight size={13} />
           ) : (
@@ -43,13 +43,13 @@ function Row({
           )}
         </span>
         {node.isDir ? (
-          <FolderOpen size={14} className={cn("shrink-0", isOpen ? "text-gold-400" : "text-gold-500/70")} />
+          <FolderOpen size={14} className={cn("shrink-0", isOpen ? "text-accent" : "text-accent/70")} />
         ) : (
-          <FileText size={13} className="shrink-0 text-zinc-500" />
+          <FileText size={13} className="shrink-0 text-muted" />
         )}
         <span className="min-w-0 flex-1 truncate">{node.name}</span>
         {!node.isDir && node.size > 0 && (
-          <span className="ml-auto shrink-0 text-[10px] tabular-nums text-zinc-600">
+          <span className="ml-auto shrink-0 text-[10px] tabular-nums text-faint">
             {fmtBytes(node.size)}
           </span>
         )}
